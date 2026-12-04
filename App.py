@@ -44,18 +44,31 @@ def read_table(file_path, header=None, nrows=None):
         file_path = file_path[file_path.find("informes_data"):]
 
     pq_path = file_path[:-5] + ".parquet" if file_path.lower().endswith(".xlsx") else file_path
-    if os.path.exists(pq_path):
-        df = pd.read_parquet(pq_path)
-        if header is None:
-            df.columns = [int(c) if str(c).isdigit() else c for c in df.columns]
-        if nrows is not None:
-            df = df.iloc[:nrows]
-        return df
+    
+    # 1. Try reading .parquet if it exists and is not empty
+    if os.path.exists(pq_path) and os.path.getsize(pq_path) > 0:
+        try:
+            df = pd.read_parquet(pq_path)
+            if header is None:
+                df.columns = [int(c) if str(c).isdigit() else c for c in df.columns]
+            if nrows is not None:
+                df = df.iloc[:nrows]
+            return df
+        except Exception:
+            # If parquet is corrupted, remove it and fall back to Excel
+            try: os.remove(pq_path)
+            except Exception: pass
 
-    if os.path.exists(file_path):
-        if header is None:
-            return pd.read_excel(file_path, header=None, nrows=nrows)
-        return pd.read_excel(file_path, nrows=nrows)
+    # 2. Safe fallback: Read the original .xlsx file
+    orig_xlsx = file_path[:-8] + ".xlsx" if file_path.lower().endswith(".parquet") else file_path
+    if os.path.exists(orig_xlsx):
+        try:
+            if header is None:
+                return pd.read_excel(orig_xlsx, header=None, nrows=nrows)
+            return pd.read_excel(orig_xlsx, nrows=nrows)
+        except Exception:
+            return None
+
     return None
 def clean_player_name(text):
     if not text or pd.isna(text):
