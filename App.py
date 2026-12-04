@@ -2440,7 +2440,7 @@ if mode == "Season Aggregates per Team":
 	allowed_opps = opponent_tiers[selected_tier] if selected_tier != "All Teams" else None
 	
 	# UI: Select Team 2
-	t2_options = ["League Average"] + teams
+	t2_options = ["League Average"] + [t for t in teams if t != t1]
 	t2 = sidebar_filters.selectbox("Compare With", t2_options, index=0, key="t2_agg")
 	
 	# Calculate Team 1 dynamically using the opponent filter
@@ -2478,7 +2478,8 @@ if mode == "Season Aggregates per Team":
 elif mode == "Head to Head Matchup":
 	teams = get_teams_in_league(league, season)
 	t1 = sidebar_filters.selectbox("Home Team", teams, index=0, key="t1_h2h")
-	t2 = sidebar_filters.selectbox("Away Team", teams, index=min(1, len(teams)-1), key="t2_h2h")
+	away_options = [t for t in teams if t != t1] if len(teams) > 1 else teams
+	t2 = sidebar_filters.selectbox("Away Team", away_options, index=0, key="t2_h2h")
 	# 1. PEFORM THE INDEX CHECK FIRST
 	# We call get_h2h_stats, but we need to know if it actually found games
 	t1_sum, t2_sum = get_h2h_stats(t1, t2, league, season)
@@ -3447,13 +3448,16 @@ if mode in ["Season Aggregates per Team", "Head to Head Matchup", "Games Boxscor
 						
 					return f'color: {color}; font-weight: bold;' if abs(val) > 0.001 else ''
 
+				# Safe column label so Pandas never gets duplicate column names if t1 == t2
+				t2_disp = f"{t2} (2)" if t1 == t2 else t2
+
 				# Helper to build the 4F dataframes identically
 				def build_4f_styler(df, is_defense=False):
-					styler = df.style.format({t1: "{:.1%}", t2: "{:.1%}", 'Gap': "{:+.1%}"})
+					styler = df.style.format({t1: "{:.1%}", t2_disp: "{:.1%}", 'Gap': "{:+.1%}"})
 					
 					ftr_idx = 'Opp FTR' if is_defense else 'FTR'
 					styler = styler.format(subset=pd.IndexSlice[[ftr_idx], ['Gap']], formatter="{:+.3f}")
-					styler = styler.format(subset=pd.IndexSlice[[ftr_idx], [t1, t2]], formatter="{:.3f}")
+					styler = styler.format(subset=pd.IndexSlice[[ftr_idx], [t1, t2_disp]], formatter="{:.3f}")
 
 					# Apply text coloring
 					styler = styler.apply(lambda x: [style_gap(v, x.name) for v in x], axis=1, subset=['Gap'])
@@ -3473,7 +3477,7 @@ if mode in ["Season Aggregates per Team", "Head to Head Matchup", "Games Boxscor
 				col_cfg = {
 					"index": st.column_config.TextColumn("Factor", width="small"),
 					t1: st.column_config.NumberColumn(width="small"),
-					t2: st.column_config.NumberColumn(width="small"),
+					t2_disp: st.column_config.NumberColumn(width="small"),
 					"Gap": st.column_config.NumberColumn("Advantage", width="small")
 				}
 
@@ -3485,8 +3489,8 @@ if mode in ["Season Aggregates per Team", "Head to Head Matchup", "Games Boxscor
 					# 1. Calculate Offense vs League/Opponent
 					p1_off = get_4f_percentages(t1_off, t1_def)
 					p2_off = get_4f_percentages(t2_off, t2_def)
-					df_off = pd.DataFrame([p1_off, p2_off], index=[t1, t2]).T
-					df_off['Gap'] = df_off[t1] - df_off[t2]
+					df_off = pd.DataFrame([p1_off, p2_off], index=[t1, t2_disp]).T
+					df_off['Gap'] = df_off[t1] - df_off[t2_disp]
 					
 					# 2. Calculate Defense vs League/Opponent
 					# We pass the opponent's offense (t1_def) as the primary stat, and our defense (t1_off) as the secondary
@@ -3494,8 +3498,8 @@ if mode in ["Season Aggregates per Team", "Head to Head Matchup", "Games Boxscor
 					p2_def = get_4f_percentages(t2_def, t2_off)
 					p1_def = {f"Opp {k}": v for k, v in p1_def.items()}
 					p2_def = {f"Opp {k}": v for k, v in p2_def.items()}
-					df_def = pd.DataFrame([p1_def, p2_def], index=[t1, t2]).T
-					df_def['Gap'] = df_def[t1] - df_def[t2]
+					df_def = pd.DataFrame([p1_def, p2_def], index=[t1, t2_disp]).T
+					df_def['Gap'] = df_def[t1] - df_def[t2_disp]
 					
 					with c_off:
 						st.markdown("**Offensive Identity**")
@@ -3511,8 +3515,8 @@ if mode in ["Season Aggregates per Team", "Head to Head Matchup", "Games Boxscor
 					p1 = get_4f_percentages(s1_plot, s2_plot)
 					p2 = get_4f_percentages(s2_plot, s1_plot)
 					
-					df_4f = pd.DataFrame([p1, p2], index=[t1, t2]).T
-					df_4f['Gap'] = df_4f[t1] - df_4f[t2]
+					df_4f = pd.DataFrame([p1, p2], index=[t1, t2_disp]).T
+					df_4f['Gap'] = df_4f[t1] - df_4f[t2_disp]
 					
 					c_left, c_mid, c_right = st.columns([1, 2, 1])
 					with c_mid:
@@ -3942,7 +3946,7 @@ if mode in ["Season Aggregates per Team", "Head to Head Matchup", "Games Boxscor
 								)
 
 		# --- DATA ROUTING ---
-		is_h2h = t2 != "League Average"
+		is_h2h = (t2 != "League Average") and (t1 != t2)
 		c_phase = phase if 'phase' in locals() else None
 		
 		# Helper to safely evaluate if a win-quality filter is active
