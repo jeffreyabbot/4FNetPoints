@@ -820,6 +820,7 @@ COL_LABELS = {
         "FAST_BREAK": "Contraatac", "FAST BREAK": "Contraatac",
         "ROUND": "Jornada", "MATCHUP": "Partit", "OPP_LOGO": "Rival",
         "OPP EFG%": "Riv eFG%", "OPP TO%": "Riv TO%", "OPP ORB%": "Riv ORB%", "OPP FTR": "Riv FTR",
+        "DR%": "DR%",
     },
     "ES": {
         "POS": "Pos", "PLAYER": "Jugador", "TEAM_NAME": "Equipo", "TEAM": "Equipo", "GP": "PJ",
@@ -837,12 +838,14 @@ COL_LABELS = {
         "FAST_BREAK": "Contraataque", "FAST BREAK": "Contraataque",
         "ROUND": "Jornada", "MATCHUP": "Partido", "OPP_LOGO": "Rival",
         "OPP EFG%": "Riv eFG%", "OPP TO%": "Riv TO%", "OPP ORB%": "Riv ORB%", "OPP FTR": "Riv FTR",
+        "DR%": "DR%",
     },
     "EN": {
         "TEAM_NAME": "Team",
         "PTS_OFF_TO": "Pts off TO",
         "2ND_CHANCE": "2nd Chance",
         "FAST_BREAK": "Fast Break",
+        "DR%": "DR%",
     },
 }
 
@@ -914,6 +917,7 @@ FOOTER_TRANSLATIONS = {
   * **`USG%`**: `((FGA + 0.44·FTA + TOV) × (Team_MP / 5)) / (MIN × (Team_FGA + 0.44·Team_FTA + Team_TOV))` — % de jugades finalitzades pel jugador mentre és a pista.
   * **`TS%`**: `PTS / (2 × (FGA + 0.44 × FTA))` — Eficiència real de tir incloent tirs lliures.
   * **`OR%`**: `(ORB × (Team_MP / 5)) / (MIN × (Team_ORB + Opp_DRB))` — % de rebots ofensius disponibles capturats mentre juga.
+  * **`DR%`**: `(DRB × (Team_MP / 5)) / (MIN × (Team_DRB + Opp_ORB))` — % de rebots defensius disponibles capturats mentre juga (Vermell `≥ 22%` temporada / `≥ 28%` partit).
   * **`Pts/Play`**: Punts anotats dividits per jugades finalitzades (`Plays`).
 * **Codi de colors (Outliers d'aquesta vista):**
   * **Vermell (Elit) / Blau (Risc):** `USG%` (`≥ {usg_hi}` / `≤ {usg_lo}`), `eFG%` (ref. lliga `{avg_efg}` ± `{efg_m}`), `TS%` (± `{efg_m}`), `TO%` (ref. `{avg_to}` ± `{to_m}`), `OR%` (`≥ {or_hi}`), `FTR` (`≥ {ftr_hi}`), `AST/TO` (`≥ {ast_hi}` / `≤ {ast_lo}`), `Pts/Play` (`≥ 1.20` / `≤ 0.85`), Situacionals (`≥ {sit_hi}` / `≤ 0.50`).
@@ -1016,6 +1020,7 @@ FOOTER_TRANSLATIONS = {
   * **`USG%`**: `((FGA + 0.44·FTA + TOV) × (Team_MP / 5)) / (MIN × (Team_FGA + 0.44·Team_FTA + Team_TOV))` — % de jugadas finalizadas por el jugador mientras está en pista.
   * **`TS%`**: `PTS / (2 × (FGA + 0.44 × FTA))` — Eficiencia real de tiro incluyendo tiros libres.
   * **`OR%`**: `(ORB × (Team_MP / 5)) / (MIN × (Team_ORB + Opp_DRB))` — % de rebotes ofensivos disponibles capturados mientras juega.
+  * **`DR%`**: `(DRB × (Team_MP / 5)) / (MIN × (Team_DRB + Opp_ORB))` — % de rebotes defensivos disponibles capturados mientras juega (Rojo `≥ 22%` temporada / `≥ 28%` partido).
   * **`Pts/Play`**: Puntos anotados divididos por jugadas finalizadas (`Plays`).
 * **Código de colores (Outliers de esta vista):**
   * **Rojo (Élite) / Azul (Riesgo):** `USG%` (`≥ {usg_hi}` / `≤ {usg_lo}`), `eFG%` (ref. liga `{avg_efg}` ± `{efg_m}`), `TS%` (± `{efg_m}`), `TO%` (ref. `{avg_to}` ± `{to_m}`), `OR%` (`≥ {or_hi}`), `FTR` (`≥ {ftr_hi}`), `AST/TO` (`≥ {ast_hi}` / `≤ {ast_lo}`), `Pts/Play` (`≥ 1.20` / `≤ 0.85`), Situacionales (`≥ {sit_hi}` / `≤ 0.50`).
@@ -1118,6 +1123,7 @@ FOOTER_TRANSLATIONS = {
   * **`USG%`**: `((FGA + 0.44·FTA + TOV) × (Team_MP / 5)) / (MIN × (Team_FGA + 0.44·Team_FTA + Team_TOV))` — Share of team plays used by the player while on court.
   * **`TS%`**: `PTS / (2 × (FGA + 0.44 × FTA))` — True shooting efficiency including 2s, 3s, and FTs.
   * **`OR%`**: `(ORB × (Team_MP / 5)) / (MIN × (Team_ORB + Opp_DRB))` — Share of available offensive rebounds grabbed while on court.
+  * **`DR%`**: `(DRB × (Team_MP / 5)) / (MIN × (Team_DRB + Opp_ORB))` — Share of available defensive rebounds grabbed while on court (Red `≥ 22%` season / `≥ 28%` single game).
   * **`Pts/Play`**: Points scored divided by finished plays (`Plays`).
 * **Text Outlier Colors (thresholds for this view):**
   * **Red (Elite) / Blue (Liability):** `USG%` (`≥ {usg_hi}` / `≤ {usg_lo}`), `eFG%` (lg ref `{avg_efg}` ± `{efg_m}`), `TS%` (± `{efg_m}`), `TO%` (lg ref `{avg_to}` ± `{to_m}`), `OR%` (`≥ {or_hi}`), `FTR` (`≥ {ftr_hi}`), `AST/TO` (`≥ {ast_hi}` / `≤ {ast_lo}`), `Pts/Play` (`≥ 1.20` / `≤ 0.85`), Situational (`≥ {sit_hi}` / `≤ 0.50`).

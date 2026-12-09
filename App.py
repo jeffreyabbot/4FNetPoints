@@ -240,6 +240,11 @@ def highlight_scouting_outliers(val, col_name, actual_sort_col=None, is_large_sa
         # 7. OR%
         if 'OR%' in c_norm or 'ORB%' in c_norm:
             if v >= or_elite: return 'color: #e06666; font-weight: bold;'
+            
+        # 7b. DR%
+        if 'DR%' in c_norm or 'DRB%' in c_norm:
+            dr_elite = 0.22 if is_large_sample else 0.28
+            if v >= dr_elite: return 'color: #e06666; font-weight: bold;'
 
         # 8. FTR
         if 'FTR' in c_norm:
@@ -571,11 +576,11 @@ def load_filtered_player_aggregate_classic(target_team, league, season, allowed_
         return None
         
     combined = pd.concat(all_game_stats, ignore_index=True)
-    cols_to_sum = ["PTS", "F2M", "F2A", "F3M", "F3A", "FTM", "FTA", "AS", "ORB", "DRB", "TOV", 
-                   "Pts_off_TO", "2nd_Chance", "Fast_Break", "FGA", "FGM", "GP", "MIN", 
-                   "Team_FGA", "Team_FTA", "Team_TOV", "Team_ORB", "Opp_DRB", "Team_MP", 
-                   "RIM FGA", "RIM FGM", "PAINT FGA", "PAINT FGM", "MR FGA", "MR FGM", 
-                   "COR3 FGA", "COR3 FGM", "ATB3 FGA", "ATB3 FGM", "Plays"]
+    cols_to_sum = ["PTS", "F2M", "F2A", "F3M", "F3A", "FTM", "FTA", "AS", "ORB", "DRB", "TOV",
+               "Pts_off_TO", "2nd_Chance", "Fast_Break", "FGA", "FGM", "GP", "MIN",
+               "Team_FGA", "Team_FTA", "Team_TOV", "Team_ORB", "Opp_DRB", "Team_DRB", "Opp_ORB", "Team_MP",
+               "RIM FGA", "RIM FGM", "PAINT FGA", "PAINT FGM", "MR FGA", "MR FGM",
+               "COR3 FGA", "COR3 FGM", "ATB3 FGA", "ATB3 FGM", "Plays"]
     
     valid_cols = [c for c in cols_to_sum if c in combined.columns]
     h2h_totals = combined.groupby('Player', as_index=False)[valid_cols].sum()
@@ -586,7 +591,7 @@ def load_filtered_player_aggregate_classic(target_team, league, season, allowed_
         divisor = h2h_totals['GP'].replace(0, 1)
         
     for col in h2h_totals.columns:
-        if col in ['Player', 'Team_Name', 'GP'] or col in ["Team_FGA", "Team_FTA", "Team_TOV", "Team_ORB", "Opp_DRB", "Team_MP"]:
+        if col in ['Player', 'Team_Name', 'GP'] or col in ["Team_FGA", "Team_FTA", "Team_TOV", "Team_ORB", "Opp_DRB", "Team_DRB", "Opp_ORB", "Team_MP"]:
             continue
         h2h_totals[col] = h2h_totals[col] / divisor
         
@@ -598,6 +603,11 @@ def load_filtered_player_aggregate_classic(target_team, league, season, allowed_
     h2h_totals['AST/TO'] = h2h_totals.apply(lambda x: x.get('AS', 0) / x.get('TOV', 1) if x.get('TOV', 0) > 0 else 0, axis=1)
     h2h_totals['USG%'] = h2h_totals.apply(lambda x: ((x.get('FGA',0) + 0.44 * x.get('FTA',0) + x.get('TOV',0)) * (x.get('Team_MP',200) / 5)) / (x.get('MIN',1) * (x.get('Team_FGA',1) + 0.44 * x.get('Team_FTA',0) + x.get('Team_TOV',0))) if (x.get('MIN',0) > 0 and (x.get('Team_FGA',0) + 0.44 * x.get('Team_FTA',0) + x.get('Team_TOV',0)) > 0) else 0, axis=1)
     h2h_totals['OR%'] = h2h_totals.apply(lambda x: (x.get('ORB',0) * (x.get('Team_MP',200) / 5)) / (x.get('MIN',1) * (x.get('Team_ORB',1) + x.get('Opp_DRB',0))) if (x.get('MIN',0) > 0 and (x.get('Team_ORB',0) + x.get('Opp_DRB',0)) > 0) else 0, axis=1)
+    h2h_totals['DR%'] = h2h_totals.apply(
+    lambda x: (x.get('DRB', 0) * (x.get('Team_MP', 200) / 5)) / (x.get('MIN', 1) * (x.get('Team_DRB', 1) + x.get('Opp_ORB', 0)))
+    if (x.get('MIN', 0) > 0 and (x.get('Team_DRB', 0) + x.get('Opp_ORB', 0)) > 0) else 0,
+    axis=1,
+    )
     h2h_totals['Team_Name'] = target_team
     
     return h2h_totals
@@ -983,6 +993,8 @@ def load_single_game_classic_individual(file_path, target_team):
         df_players['Team_TOV'] = clean_num(t_row[14])
         df_players['Team_ORB'] = clean_num(t_row[10])
         df_players['Opp_DRB'] = clean_num(o_row[9])
+        df_players['Team_DRB'] = clean_num(t_row[9])
+        df_players['Opp_ORB'] = clean_num(o_row[10])
         
         t_mp = parse_min(t_row.get(38, "200:00"))
         df_players['Team_MP'] = t_mp if t_mp > 0 else 200.0
@@ -1010,7 +1022,7 @@ def load_single_game_classic_individual(file_path, target_team):
         cols_to_keep = [
             "Player", "PTS", "F2M", "F2A", "F3M", "F3A", "FTM", "FTA","AS", "ORB", "DRB", "TOV", 
             "Pts_off_TO", "2nd_Chance", "Fast_Break", "MIN", "Team_FGA", "Team_FTA", "Team_TOV", 
-            "Team_ORB", "Opp_DRB", "Team_MP", 
+            "Team_ORB", "Opp_DRB", "Team_DRB", "Opp_ORB", "Team_MP", 
             "RIM FGA", "RIM FGM", "PAINT FGA", "PAINT FGM", "MR FGA", "MR FGM", 
             "COR3 FGA", "COR3 FGM", "ATB3 FGA", "ATB3 FGM",
             # NEW COLS ADDED TO KEEP:
@@ -1043,6 +1055,7 @@ def load_single_game_classic_individual(file_path, target_team):
     
         df_players['USG%'] = df_players.apply(lambda x: ((x['FGA'] + 0.44 * x['FTA'] + x['TOV']) * (x['Team_MP'] / 5)) / (x['MIN'] * (x['Team_FGA'] + 0.44 * x['Team_FTA'] + x['Team_TOV'])) if (x['MIN'] > 0 and (x['Team_FGA'] + 0.44 * x['Team_FTA'] + x['Team_TOV']) > 0) else 0, axis=1)
         df_players['OR%'] = df_players.apply(lambda x: (x['ORB'] * (x['Team_MP'] / 5)) / (x['MIN'] * (x['Team_ORB'] + x['Opp_DRB'])) if (x['MIN'] > 0 and (x['Team_ORB'] + x['Opp_DRB']) > 0) else 0, axis=1)
+        df_players['DR%'] = df_players.apply(lambda x: (x['DRB'] * (x['Team_MP'] / 5)) / (x['MIN'] * (x['Team_DRB'] + x['Opp_ORB']))if (x['MIN'] > 0 and (x['Team_DRB'] + x['Opp_ORB']) > 0) else 0,axis=1,)
 
         return df_players
     except Exception as e:
@@ -1081,7 +1094,7 @@ def load_aggregated_classic_individual_data(target_team, league, season, phase=N
     if not all_game_stats: return None
     combined = pd.concat(all_game_stats, ignore_index=True)
     
-    cols_to_sum = ["PTS", "F2M", "F2A", "F3M", "F3A", "FTM", "FTA", "AS", "ORB", "DRB", "TOV", "Pts_off_TO", "2nd_Chance", "Fast_Break", "FGA", "FGM", "GP", "MIN", "Team_FGA", "Team_FTA", "Team_TOV", "Team_ORB", "Opp_DRB", "Team_MP", "RIM FGA", "RIM FGM", "PAINT FGA", "PAINT FGM", "MR FGA", "MR FGM", "COR3 FGA", "COR3 FGM", "ATB3 FGA", "ATB3 FGM", "Plays"]
+    cols_to_sum = ["PTS", "F2M", "F2A", "F3M", "F3A", "FTM", "FTA", "AS", "ORB", "DRB", "TOV", "Pts_off_TO", "2nd_Chance", "Fast_Break", "FGA", "FGM", "GP", "MIN", "Team_FGA", "Team_FTA", "Team_TOV", "Team_ORB", "Opp_DRB", "Team_DRB", "Opp_ORB""Team_MP", "RIM FGA", "RIM FGM", "PAINT FGA", "PAINT FGM", "MR FGA", "MR FGM", "COR3 FGA", "COR3 FGM", "ATB3 FGA", "ATB3 FGM", "Plays"]
     
     # Filter only those that exist
     valid_cols = [c for c in cols_to_sum if c in combined.columns]
@@ -1102,7 +1115,7 @@ def load_aggregated_classic_individual_data(target_team, league, season, phase=N
 
     # Apply the division to all statistical columns
     for col in h2h_totals.columns:
-        if col in ['Player', 'Team_Name', 'GP'] or col in ["Team_FGA", "Team_FTA", "Team_TOV", "Team_ORB", "Opp_DRB", "Team_MP"]:
+        if col in ['Player', 'Team_Name', 'GP'] or col in ["Team_FGA", "Team_FTA", "Team_TOV", "Team_ORB", "Opp_DRB", "Team_MP", "Team_DRB", "Opp_ORB"]:
             continue
         h2h_totals[col] = h2h_totals[col] / divisor
 
@@ -1117,7 +1130,7 @@ def load_aggregated_classic_individual_data(target_team, league, season, phase=N
     # --- SYNERGY MATH ---
     h2h_totals['USG%'] = h2h_totals.apply(lambda x: ((x.get('FGA',0) + 0.44 * x.get('FTA',0) + x.get('TOV',0)) * (x.get('Team_MP',200) / 5)) / (x.get('MIN',1) * (x.get('Team_FGA',1) + 0.44 * x.get('Team_FTA',0) + x.get('Team_TOV',0))) if (x.get('MIN',0) > 0 and (x.get('Team_FGA',0) + 0.44 * x.get('Team_FTA',0) + x.get('Team_TOV',0)) > 0) else 0, axis=1)
     h2h_totals['OR%'] = h2h_totals.apply(lambda x: (x.get('ORB',0) * (x.get('Team_MP',200) / 5)) / (x.get('MIN',1) * (x.get('Team_ORB',1) + x.get('Opp_DRB',0))) if (x.get('MIN',0) > 0 and (x.get('Team_ORB',0) + x.get('Opp_DRB',0)) > 0) else 0, axis=1)
-    
+    h2h_totals['DR%'] = h2h_totals.apply(lambda x: (x.get('DRB', 0) * (x.get('Team_MP', 200) / 5)) / (x.get('MIN', 1) * (x.get('Team_DRB', 1) + x.get('Opp_ORB', 0)))if (x.get('MIN', 0) > 0 and (x.get('Team_DRB', 0) + x.get('Opp_ORB', 0)) > 0) else 0,axis=1,)
     h2h_totals['Team_Name'] = target_team
 
     return h2h_totals
@@ -1217,7 +1230,7 @@ def display_player_table(df, title, show_off_def=False, show_shooting=False, is_
     p_col = get_col('PLAYER') or 'Player'
 
     # Define metrics using the NEW formatted names (with Off_NP and Def_NP added for sorting)
-    rankable_metrics = ['Total_NP', 'Off_NP', 'Def_NP', 'Net_Shooting', 'Net_TOV', 'Net_ORB', 'Net_FT', 'PTS', 'USG%', 'eFG%', 'TS%', 'TO%', 'OR%', 'FTR', 'AST/TO', 'Plays', 'Pts/Play', 'Pts_off_TO', '2nd_Chance', 'Fast_Break']
+    rankable_metrics = ['Total_NP', 'Off_NP', 'Def_NP', 'Net_Shooting', 'Net_TOV', 'Net_ORB', 'Net_FT', 'PTS', 'USG%', 'eFG%', 'TS%', 'TO%', 'OR%', 'DR%', 'FTR', 'AST/TO', 'Plays', 'Pts/Play', 'Pts_off_TO', '2nd_Chance', 'Fast_Break']
     available_sorts = [s for s in rankable_metrics if get_col(s) is not None]
 
     # 2. SELECT SORTING
@@ -1248,7 +1261,7 @@ def display_player_table(df, title, show_off_def=False, show_shooting=False, is_
     if get_col('Off_NP'): cols_to_show.append(get_col('Off_NP'))
     if get_col('Def_NP'): cols_to_show.append(get_col('Def_NP'))
 
-    classic_cols = ['PTS', 'USG%', 'eFG%', 'TS%', 'TO%', 'OR%', 'FTR', 'AST/TO', 'Plays', 'Pts/Play', 'Pts_off_TO', '2nd_Chance', 'Fast_Break']
+    classic_cols = ['PTS', 'USG%', 'eFG%', 'TS%', 'TO%', 'OR%', 'DR%', 'FTR', 'AST/TO', 'Plays', 'Pts/Play', 'Pts_off_TO', '2nd_Chance', 'Fast_Break']
     for c in classic_cols:
         actual_c = get_col(c)
         if actual_c and actual_c not in cols_to_show:
@@ -2618,7 +2631,7 @@ elif mode == "team_perf":
                                     for shot in ['Off_2P', 'Off_3P', 'Def_2P', 'Def_3P']:
                                         if shot in player_df.columns and shot not in p_numeric: p_numeric.append(shot)
                             else:
-                                p_numeric = ["PTS", "USG%", "eFG%", "TO%", "OR%", "FTR", "Pts_off_TO", "2nd_Chance", "Fast_Break"]
+                                p_numeric = ["PTS", "USG%", "eFG%", "TO%", "OR%", "DR%", "FTR", "Pts_off_TO", "2nd_Chance", "Fast_Break"]
                                 exp_shoot = st.session_state.get(f"cb_shoot_perf_{target_team}_{sel_phase}", False)
                                 if exp_shoot:
                                     for shot in ['F2M', 'F2A', 'F3M', 'F3A']:
@@ -3468,7 +3481,7 @@ if mode in ["season_agg", "h2h", "boxscores"]:
                             actual_col_key = col_map.get((perspective, metric_sel))
                             matched_col = trend_cols_map.get(actual_col_key.upper().strip()) if actual_col_key else None
                         else:
-                            classic_metrics = ["PTS", "USG%", "eFG%", "TS%", "TO%", "OR%", "FTR", "AST/TO", "Plays", "Pts/Play", "Pts_off_TO", "2nd_Chance", "Fast_Break"]
+                            classic_metrics = ["PTS", "USG%", "eFG%", "TS%", "TO%", "OR%", "DR%", "FTR", "AST/TO", "Plays", "Pts/Play", "Pts_off_TO", "2nd_Chance", "Fast_Break"]
                             with ctrl_c2:
                                 metric_sel = st.selectbox(
                                     t("metric_label"),
