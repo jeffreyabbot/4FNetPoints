@@ -20,10 +20,11 @@ LOGOS_PATH = "logos"
 
 LEAGUE_CONFIG = {
     "ACB": {"games_per_round": 9, "logo": "acb.png"},
-    "Euroleague": {"games_per_round": 10, "logo": "EL.png"}, # EL is 18 teams now
-    "Primera FEB": {"games_per_round": 8, "logo": "FEB.png"}, # 17 teams per group
-    "Segunda FEB": {"games_per_round": 7, "logo": "FEB.png"}, # 14 teams per group
-    "Tercera FEB": {"games_per_round": 7, "logo": "FEB.png"}, # Usually 14 teams
+    "Euroleague": {"games_per_round": 10, "logo": "EL.png"},
+    "Primera FEB": {"games_per_round": 8, "logo": "FEB.png"},
+    "Segunda FEB": {"games_per_round": 7, "logo": "FEB.png"},
+    "Tercera FEB": {"games_per_round": 7, "logo": "FEB.png"},
+    "Liga U": {"games_per_round": 7, "logo": "LigaU.png"},  
 }
 
 
