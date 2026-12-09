@@ -340,7 +340,7 @@ def get_logo_filename_map(last_mod_time):
             mapping[team_key] = f
     return mapping
 
-@st.cache_data(max_entries=150, show_spinner=False)
+@st.cache_data(max_entries=80, show_spinner=False)
 def get_team_icon(team_name, current_league=None):
     """Finds logo using normalized matching. 
     If 'League Average', returns the logo for the specific league.
@@ -554,65 +554,65 @@ def load_filtered_player_aggregate_net(target_team, league, season, allowed_oppo
 def load_filtered_player_aggregate_classic(target_team, league, season, allowed_opponents_tuple=None, avg_mode="Scouting (Player GP)"):
     mask = (df_index['league'] == league) & (df_index['season'] == season)
     df_ls = df_index[mask]
-    
+
     all_game_stats = []
     for _, row in df_ls.iterrows():
         is_t1 = row['t1'] == target_team
         is_t2 = row['t2'] == target_team
         if not (is_t1 or is_t2):
             continue
-            
+
         opp_team = row['t2'] if is_t1 else row['t1']
         if allowed_opponents_tuple is not None:
             opp_words = get_sig_words(opp_team)
             if not any(len(opp_words & get_sig_words(allowed)) > 0 for allowed in allowed_opponents_tuple):
                 continue
-                
+
         df_game = load_single_game_classic_individual(row['path'], target_team)
         if df_game is not None and not df_game.empty:
             all_game_stats.append(df_game)
-            
+
     if not all_game_stats:
         return None
-        
+
     combined = pd.concat(all_game_stats, ignore_index=True)
-    cols_to_sum = ["PTS", "F2M", "F2A", "F3M", "F3A", "FTM", "FTA", "AS", "ORB", "DRB", "TOV",
-               "Pts_off_TO", "2nd_Chance", "Fast_Break", "FGA", "FGM", "GP", "MIN",
-               "Team_FGA", "Team_FTA", "Team_TOV", "Team_ORB", "Opp_DRB", "Team_DRB", "Opp_ORB", "Team_MP",
-               "RIM FGA", "RIM FGM", "PAINT FGA", "PAINT FGM", "MR FGA", "MR FGM",
-               "COR3 FGA", "COR3 FGM", "ATB3 FGA", "ATB3 FGM", "Plays"]
-    
+    cols_to_sum = [
+        "PTS", "F2M", "F2A", "F3M", "F3A", "FTM", "FTA", "AS", "ORB", "DRB", "TOV",
+        "Pts_off_TO", "2nd_Chance", "Fast_Break", "FGA", "FGM", "GP", "MIN",
+        "Team_FGA", "Team_FTA", "Team_TOV", "Team_ORB", "Opp_DRB", "Team_DRB", "Opp_ORB", "Team_MP",
+        "RIM FGA", "RIM FGM", "PAINT FGA", "PAINT FGM", "MR FGA", "MR FGM",
+        "COR3 FGA", "COR3 FGM", "ATB3 FGA", "ATB3 FGM", "Plays",
+    ]
+
     valid_cols = [c for c in cols_to_sum if c in combined.columns]
     h2h_totals = combined.groupby('Player', as_index=False)[valid_cols].sum()
-    
+
     if avg_mode == "Season Value (Team GP)":
         divisor = float(len(all_game_stats))
     else:
         divisor = h2h_totals['GP'].replace(0, 1)
-        
+
+    skip_cols = {'Player', 'Team_Name', 'GP', 'Team_FGA', 'Team_FTA', 'Team_TOV', 'Team_ORB', 'Opp_DRB', 'Team_DRB', 'Opp_ORB', 'Team_MP'}
     for col in h2h_totals.columns:
-        if col in ['Player', 'Team_Name', 'GP'] or col in ["Team_FGA", "Team_FTA", "Team_TOV", "Team_ORB", "Opp_DRB", "Team_DRB", "Opp_ORB", "Team_MP"]:
+        if col in skip_cols:
             continue
         h2h_totals[col] = h2h_totals[col] / divisor
-        
-    h2h_totals['eFG%'] = h2h_totals.apply(lambda x: (x.get('FGM',0) + 0.5 * x.get('F3M',0)) / x['FGA'] if x.get('FGA', 0) > 0 else 0, axis=1)
-    h2h_totals['TO%'] = h2h_totals.apply(lambda x: x.get('TOV',0) / (x.get('FGA',0) + 0.44 * x.get('FTA',0) + x.get('TOV',0)) if (x.get('FGA',0) + 0.44 * x.get('FTA',0) + x.get('TOV',0)) > 0 else 0, axis=1)
-    h2h_totals['FTR'] = h2h_totals.apply(lambda x: x.get('FTM',0) / x['FGA'] if x.get('FGA', 0) > 0 else 0, axis=1)
+
+    h2h_totals['eFG%'] = h2h_totals.apply(lambda x: (x.get('FGM', 0) + 0.5 * x.get('F3M', 0)) / x['FGA'] if x.get('FGA', 0) > 0 else 0, axis=1)
+    h2h_totals['TO%'] = h2h_totals.apply(lambda x: x.get('TOV', 0) / (x.get('FGA', 0) + 0.44 * x.get('FTA', 0) + x.get('TOV', 0)) if (x.get('FGA', 0) + 0.44 * x.get('FTA', 0) + x.get('TOV', 0)) > 0 else 0, axis=1)
+    h2h_totals['FTR'] = h2h_totals.apply(lambda x: x.get('FTM', 0) / x['FGA'] if x.get('FGA', 0) > 0 else 0, axis=1)
     h2h_totals['TS%'] = h2h_totals.apply(lambda x: x.get('PTS', 0) / (2 * (x.get('FGA', 0) + 0.44 * x.get('FTA', 0))) if (x.get('FGA', 0) + 0.44 * x.get('FTA', 0)) > 0 else 0, axis=1)
     h2h_totals['Pts/Play'] = h2h_totals.apply(lambda x: x.get('PTS', 0) / x.get('Plays', 1) if x.get('Plays', 0) > 0 else 0, axis=1)
     h2h_totals['AST/TO'] = h2h_totals.apply(lambda x: x.get('AS', 0) / x.get('TOV', 1) if x.get('TOV', 0) > 0 else 0, axis=1)
-    h2h_totals['USG%'] = h2h_totals.apply(lambda x: ((x.get('FGA',0) + 0.44 * x.get('FTA',0) + x.get('TOV',0)) * (x.get('Team_MP',200) / 5)) / (x.get('MIN',1) * (x.get('Team_FGA',1) + 0.44 * x.get('Team_FTA',0) + x.get('Team_TOV',0))) if (x.get('MIN',0) > 0 and (x.get('Team_FGA',0) + 0.44 * x.get('Team_FTA',0) + x.get('Team_TOV',0)) > 0) else 0, axis=1)
-    h2h_totals['OR%'] = h2h_totals.apply(lambda x: (x.get('ORB',0) * (x.get('Team_MP',200) / 5)) / (x.get('MIN',1) * (x.get('Team_ORB',1) + x.get('Opp_DRB',0))) if (x.get('MIN',0) > 0 and (x.get('Team_ORB',0) + x.get('Opp_DRB',0)) > 0) else 0, axis=1)
-    h2h_totals['DR%'] = h2h_totals.apply(
-    lambda x: (x.get('DRB', 0) * (x.get('Team_MP', 200) / 5)) / (x.get('MIN', 1) * (x.get('Team_DRB', 1) + x.get('Opp_ORB', 0)))
-    if (x.get('MIN', 0) > 0 and (x.get('Team_DRB', 0) + x.get('Opp_ORB', 0)) > 0) else 0,
-    axis=1,
-    )
+    h2h_totals['USG%'] = h2h_totals.apply(lambda x: ((x.get('FGA', 0) + 0.44 * x.get('FTA', 0) + x.get('TOV', 0)) * (x.get('Team_MP', 200) / 5)) / (x.get('MIN', 1) * (x.get('Team_FGA', 1) + 0.44 * x.get('Team_FTA', 0) + x.get('Team_TOV', 0))) if (x.get('MIN', 0) > 0 and (x.get('Team_FGA', 0) + 0.44 * x.get('Team_FTA', 0) + x.get('Team_TOV', 0)) > 0) else 0, axis=1)
+    h2h_totals['OR%'] = h2h_totals.apply(lambda x: (x.get('ORB', 0) * (x.get('Team_MP', 200) / 5)) / (x.get('MIN', 1) * (x.get('Team_ORB', 1) + x.get('Opp_DRB', 0))) if (x.get('MIN', 0) > 0 and (x.get('Team_ORB', 0) + x.get('Opp_DRB', 0)) > 0) else 0, axis=1)
+    h2h_totals['DR%'] = h2h_totals.apply(lambda x: (x.get('DRB', 0) * (x.get('Team_MP', 200) / 5)) / (x.get('MIN', 1) * (x.get('Team_DRB', 1) + x.get('Opp_ORB', 0))) if (x.get('MIN', 0) > 0 and (x.get('Team_DRB', 0) + x.get('Opp_ORB', 0)) > 0) else 0, axis=1)
     h2h_totals['Team_Name'] = target_team
-    
+
     return h2h_totals
 
-@st.cache_data(max_entries=150, show_spinner=False)
+
+@st.cache_data(max_entries=80, show_spinner=False)
 def load_single_game_individual(file_path, target_team):
     try:
         file_path = str(file_path).replace('\\', '/')
@@ -879,7 +879,7 @@ def get_per_game_volumes(team_name, league, season, row_label="TOTAL"):
         "pts_fb": stats_acc["pts_fb"] / total_gp
     }
     
-@st.cache_data(max_entries=150, show_spinner=False)
+@st.cache_data(max_entries=80, show_spinner=False)
 def load_individual_aggregate(team_name, league, season, phase=None, avg_mode="Scouting (Player GP)"):
     if phase is None or not isinstance(phase, str) or phase == "":
         folder_phase = "Regular_Season"
@@ -941,12 +941,12 @@ def load_individual_aggregate(team_name, league, season, phase=None, avg_mode="S
         st.write(f"DEBUG: Error loading {team_name}: {e}")
         return None
     
-@st.cache_data(max_entries=150, show_spinner=False)
+@st.cache_data(max_entries=80, ttl=1800, show_spinner=False)
 def load_single_game_classic_individual(file_path, target_team):
     try:
         df = read_table(file_path, header=None)
         if df is None or df.empty: return None
-        
+
         mask = df[0].astype(str).str.upper().str.strip().str.startswith("TOTAL")
         total_rows = df[mask].index
         if len(total_rows) < 2: return None
@@ -962,7 +962,6 @@ def load_single_game_classic_individual(file_path, target_team):
         nk_t1 = make_match_key(t1_name)
         nk_t2 = make_match_key(t2_name)
 
-        # --- REVERTED TO YOUR ORIGINAL PERFECT SLICING ---
         if nk_target == nk_t1 or nk_target in nk_t1 or nk_t1 in nk_target:
             start_idx = 3
             end_idx = total_rows[0]
@@ -995,7 +994,7 @@ def load_single_game_classic_individual(file_path, target_team):
         df_players['Opp_DRB'] = clean_num(o_row[9])
         df_players['Team_DRB'] = clean_num(t_row[9])
         df_players['Opp_ORB'] = clean_num(o_row[10])
-        
+
         t_mp = parse_min(t_row.get(38, "200:00"))
         df_players['Team_MP'] = t_mp if t_mp > 0 else 200.0
 
@@ -1006,40 +1005,33 @@ def load_single_game_classic_individual(file_path, target_team):
             23: "RIM FGM", 24: "RIM FGA", 26: "PAINT FGM", 27: "PAINT FGA",
             29: "MR FGM", 30: "MR FGA", 32: "COR3 FGM", 33: "COR3 FGA",
             35: "ATB3 FGM", 36: "ATB3 FGA", 38: "MIN_STR",
-            # CORRECT INDICES FROM RAW FILES:
-            39: "Plays",
-            40: "eFG%",
-            41: "TS%",
-            42: "Pts/Play",
-            44: "FTR",
-            45: "AST/TO"
+            39: "Plays", 40: "eFG%", 41: "TS%", 42: "Pts/Play", 44: "FTR", 45: "AST/TO",
         }
-        
+
         df_players = df_players.rename(columns=rename_dict)
         df_players['Player'] = df_players['Player'].apply(clean_player_name)
         df_players['MIN'] = df_players['MIN_STR'].apply(parse_min)
 
         cols_to_keep = [
-            "Player", "PTS", "F2M", "F2A", "F3M", "F3A", "FTM", "FTA","AS", "ORB", "DRB", "TOV", 
-            "Pts_off_TO", "2nd_Chance", "Fast_Break", "MIN", "Team_FGA", "Team_FTA", "Team_TOV", 
-            "Team_ORB", "Opp_DRB", "Team_DRB", "Opp_ORB", "Team_MP", 
-            "RIM FGA", "RIM FGM", "PAINT FGA", "PAINT FGM", "MR FGA", "MR FGM", 
+            "Player", "PTS", "F2M", "F2A", "F3M", "F3A", "FTM", "FTA", "AS", "ORB", "DRB", "TOV",
+            "Pts_off_TO", "2nd_Chance", "Fast_Break", "MIN", "Team_FGA", "Team_FTA", "Team_TOV",
+            "Team_ORB", "Opp_DRB", "Team_DRB", "Opp_ORB", "Team_MP",
+            "RIM FGA", "RIM FGM", "PAINT FGA", "PAINT FGM", "MR FGA", "MR FGM",
             "COR3 FGA", "COR3 FGM", "ATB3 FGA", "ATB3 FGM",
-            # NEW COLS ADDED TO KEEP:
-            "FTR", "AST/TO", "Plays", "eFG%", "TS%", "Pts/Play"
+            "FTR", "AST/TO", "Plays", "eFG%", "TS%", "Pts/Play",
         ]
-        
+
         valid_cols = [c for c in cols_to_keep if c in df_players.columns]
         df_players = df_players[valid_cols]
 
-        # --- THE MASTER FILTER: KEEP ONLY PLAYERS WHO ACTUALLY PLAYED ---
-        # This instantly deletes Team Names, Arenas, Referees, and Headers without needing a garbage list!
         df_players = df_players[df_players['MIN'] > 0].copy()
+        if not df_players.empty and df_players['Team_MP'].iloc[0] < 150:
+            total_player_min = df_players['MIN'].sum()
+            if total_player_min > 0:
+                df_players['Team_MP'] = total_player_min
 
-        # Now it is safe to fill NaN points with 0, saving Arevalo!
         df_players['PTS'] = pd.to_numeric(df_players['PTS'], errors='coerce').fillna(0.0)
 
-        # Ensure all math columns are numbers
         for c in valid_cols:
             if c not in ["Player", "MIN", "PTS"]:
                 df_players[c] = pd.to_numeric(df_players[c], errors='coerce').fillna(0.0)
@@ -1052,14 +1044,16 @@ def load_single_game_classic_individual(file_path, target_team):
         df_players['eFG%'] = df_players.apply(lambda x: (x['FGM'] + 0.5 * x['F3M']) / x['FGA'] if x['FGA'] > 0 else 0, axis=1)
         df_players['TO%'] = df_players.apply(lambda x: x['TOV'] / (x['FGA'] + 0.44 * x['FTA'] + x['TOV']) if (x['FGA'] + 0.44 * x['FTA'] + x['TOV']) > 0 else 0, axis=1)
         df_players['FTR'] = df_players.apply(lambda x: x['FTM'] / x['FGA'] if x['FGA'] > 0 else 0, axis=1)
-    
         df_players['USG%'] = df_players.apply(lambda x: ((x['FGA'] + 0.44 * x['FTA'] + x['TOV']) * (x['Team_MP'] / 5)) / (x['MIN'] * (x['Team_FGA'] + 0.44 * x['Team_FTA'] + x['Team_TOV'])) if (x['MIN'] > 0 and (x['Team_FGA'] + 0.44 * x['Team_FTA'] + x['Team_TOV']) > 0) else 0, axis=1)
         df_players['OR%'] = df_players.apply(lambda x: (x['ORB'] * (x['Team_MP'] / 5)) / (x['MIN'] * (x['Team_ORB'] + x['Opp_DRB'])) if (x['MIN'] > 0 and (x['Team_ORB'] + x['Opp_DRB']) > 0) else 0, axis=1)
-        df_players['DR%'] = df_players.apply(lambda x: (x['DRB'] * (x['Team_MP'] / 5)) / (x['MIN'] * (x['Team_DRB'] + x['Opp_ORB']))if (x['MIN'] > 0 and (x['Team_DRB'] + x['Opp_ORB']) > 0) else 0,axis=1,)
+        df_players['DR%'] = df_players.apply(lambda x: (x['DRB'] * (x['Team_MP'] / 5)) / (x['MIN'] * (x['Team_DRB'] + x['Opp_ORB'])) if (x['MIN'] > 0 and (x['Team_DRB'] + x['Opp_ORB']) > 0) else 0, axis=1)
 
         return df_players
-    except Exception as e:
+    except Exception:
         return None
+
+
+@st.cache_data(max_entries=40, ttl=1800, show_spinner=False)
 def load_aggregated_classic_individual_data(target_team, league, season, phase=None, opponent_team=None, avg_mode="Scouting (Player GP)"):
     def get_sig_words(text):
         s = normalize_str(text)
@@ -1070,7 +1064,7 @@ def load_aggregated_classic_individual_data(target_team, league, season, phase=N
     mask_ls = (df_index['league'] == league) & (df_index['season'] == season)
     if phase and phase != "Overall Season":
         mask_ls = mask_ls & (df_index['phase'] == phase)
-    
+
     df_ls = df_index[mask_ls].copy()
     if df_ls.empty: return None
 
@@ -1085,7 +1079,7 @@ def load_aggregated_classic_individual_data(target_team, league, season, phase=N
 
     matchup_games = df_ls[df_ls.apply(is_matchup, axis=1)]
     all_game_stats = []
-    
+
     for _, row in matchup_games.iterrows():
         df_game = load_single_game_classic_individual(row['path'], target_team)
         if df_game is not None and not df_game.empty:
@@ -1093,17 +1087,18 @@ def load_aggregated_classic_individual_data(target_team, league, season, phase=N
 
     if not all_game_stats: return None
     combined = pd.concat(all_game_stats, ignore_index=True)
-    
-    cols_to_sum = ["PTS", "F2M", "F2A", "F3M", "F3A", "FTM", "FTA", "AS", "ORB", "DRB", "TOV", "Pts_off_TO", "2nd_Chance", "Fast_Break", "FGA", "FGM", "GP", "MIN", "Team_FGA", "Team_FTA", "Team_TOV", "Team_ORB", "Opp_DRB", "Team_DRB", "Opp_ORB""Team_MP", "RIM FGA", "RIM FGM", "PAINT FGA", "PAINT FGM", "MR FGA", "MR FGM", "COR3 FGA", "COR3 FGM", "ATB3 FGA", "ATB3 FGM", "Plays"]
-    
-    # Filter only those that exist
+
+    cols_to_sum = [
+        "PTS", "F2M", "F2A", "F3M", "F3A", "FTM", "FTA", "AS", "ORB", "DRB", "TOV",
+        "Pts_off_TO", "2nd_Chance", "Fast_Break", "FGA", "FGM", "GP", "MIN",
+        "Team_FGA", "Team_FTA", "Team_TOV", "Team_ORB", "Opp_DRB", "Team_DRB", "Opp_ORB", "Team_MP",
+        "RIM FGA", "RIM FGM", "PAINT FGA", "PAINT FGM", "MR FGA", "MR FGM",
+        "COR3 FGA", "COR3 FGM", "ATB3 FGA", "ATB3 FGM", "Plays",
+    ]
+
     valid_cols = [c for c in cols_to_sum if c in combined.columns]
-    
-    # Group by Player and sum
     h2h_totals = combined.groupby('Player', as_index=False)[valid_cols].sum()
 
-    # --- STEP 3: PLAYER DIVISOR LOGIC ---
-    # Determine the divisor based on the sidebar toggle
     if avg_mode == "Season Value (Team GP)":
         if opponent_team or (phase and phase != "Overall Season"):
             divisor = float(len(all_game_stats))
@@ -1113,28 +1108,25 @@ def load_aggregated_classic_individual_data(target_team, league, season, phase=N
     else:
         divisor = h2h_totals['GP'].replace(0, 1)
 
-    # Apply the division to all statistical columns
+    skip_cols = {'Player', 'Team_Name', 'GP', 'Team_FGA', 'Team_FTA', 'Team_TOV', 'Team_ORB', 'Opp_DRB', 'Team_DRB', 'Opp_ORB', 'Team_MP'}
     for col in h2h_totals.columns:
-        if col in ['Player', 'Team_Name', 'GP'] or col in ["Team_FGA", "Team_FTA", "Team_TOV", "Team_ORB", "Opp_DRB", "Team_MP", "Team_DRB", "Opp_ORB"]:
+        if col in skip_cols:
             continue
         h2h_totals[col] = h2h_totals[col] / divisor
 
-    # --- LATE DIVISION MATH (Standard Percentages) ---
-    h2h_totals['eFG%'] = h2h_totals.apply(lambda x: (x.get('FGM',0) + 0.5 * x.get('F3M',0)) / x['FGA'] if x.get('FGA', 0) > 0 else 0, axis=1)
-    h2h_totals['TO%'] = h2h_totals.apply(lambda x: x.get('TOV',0) / (x.get('FGA',0) + 0.44 * x.get('FTA',0) + x.get('TOV',0)) if (x.get('FGA',0) + 0.44 * x.get('FTA',0) + x.get('TOV',0)) > 0 else 0, axis=1)
-    h2h_totals['FTR'] = h2h_totals.apply(lambda x: x.get('FTM',0) / x['FGA'] if x.get('FGA', 0) > 0 else 0, axis=1)
-    # NEW ADDS:
+    h2h_totals['eFG%'] = h2h_totals.apply(lambda x: (x.get('FGM', 0) + 0.5 * x.get('F3M', 0)) / x['FGA'] if x.get('FGA', 0) > 0 else 0, axis=1)
+    h2h_totals['TO%'] = h2h_totals.apply(lambda x: x.get('TOV', 0) / (x.get('FGA', 0) + 0.44 * x.get('FTA', 0) + x.get('TOV', 0)) if (x.get('FGA', 0) + 0.44 * x.get('FTA', 0) + x.get('TOV', 0)) > 0 else 0, axis=1)
+    h2h_totals['FTR'] = h2h_totals.apply(lambda x: x.get('FTM', 0) / x['FGA'] if x.get('FGA', 0) > 0 else 0, axis=1)
     h2h_totals['TS%'] = h2h_totals.apply(lambda x: x.get('PTS', 0) / (2 * (x.get('FGA', 0) + 0.44 * x.get('FTA', 0))) if (x.get('FGA', 0) + 0.44 * x.get('FTA', 0)) > 0 else 0, axis=1)
     h2h_totals['Pts/Play'] = h2h_totals.apply(lambda x: x.get('PTS', 0) / x.get('Plays', 1) if x.get('Plays', 0) > 0 else 0, axis=1)
     h2h_totals['AST/TO'] = h2h_totals.apply(lambda x: x.get('AS', 0) / x.get('TOV', 1) if x.get('TOV', 0) > 0 else 0, axis=1)
-    # --- SYNERGY MATH ---
-    h2h_totals['USG%'] = h2h_totals.apply(lambda x: ((x.get('FGA',0) + 0.44 * x.get('FTA',0) + x.get('TOV',0)) * (x.get('Team_MP',200) / 5)) / (x.get('MIN',1) * (x.get('Team_FGA',1) + 0.44 * x.get('Team_FTA',0) + x.get('Team_TOV',0))) if (x.get('MIN',0) > 0 and (x.get('Team_FGA',0) + 0.44 * x.get('Team_FTA',0) + x.get('Team_TOV',0)) > 0) else 0, axis=1)
-    h2h_totals['OR%'] = h2h_totals.apply(lambda x: (x.get('ORB',0) * (x.get('Team_MP',200) / 5)) / (x.get('MIN',1) * (x.get('Team_ORB',1) + x.get('Opp_DRB',0))) if (x.get('MIN',0) > 0 and (x.get('Team_ORB',0) + x.get('Opp_DRB',0)) > 0) else 0, axis=1)
-    h2h_totals['DR%'] = h2h_totals.apply(lambda x: (x.get('DRB', 0) * (x.get('Team_MP', 200) / 5)) / (x.get('MIN', 1) * (x.get('Team_DRB', 1) + x.get('Opp_ORB', 0)))if (x.get('MIN', 0) > 0 and (x.get('Team_DRB', 0) + x.get('Opp_ORB', 0)) > 0) else 0,axis=1,)
+    h2h_totals['USG%'] = h2h_totals.apply(lambda x: ((x.get('FGA', 0) + 0.44 * x.get('FTA', 0) + x.get('TOV', 0)) * (x.get('Team_MP', 200) / 5)) / (x.get('MIN', 1) * (x.get('Team_FGA', 1) + 0.44 * x.get('Team_FTA', 0) + x.get('Team_TOV', 0))) if (x.get('MIN', 0) > 0 and (x.get('Team_FGA', 0) + 0.44 * x.get('Team_FTA', 0) + x.get('Team_TOV', 0)) > 0) else 0, axis=1)
+    h2h_totals['OR%'] = h2h_totals.apply(lambda x: (x.get('ORB', 0) * (x.get('Team_MP', 200) / 5)) / (x.get('MIN', 1) * (x.get('Team_ORB', 1) + x.get('Opp_DRB', 0))) if (x.get('MIN', 0) > 0 and (x.get('Team_ORB', 0) + x.get('Opp_DRB', 0)) > 0) else 0, axis=1)
+    h2h_totals['DR%'] = h2h_totals.apply(lambda x: (x.get('DRB', 0) * (x.get('Team_MP', 200) / 5)) / (x.get('MIN', 1) * (x.get('Team_DRB', 1) + x.get('Opp_ORB', 0))) if (x.get('MIN', 0) > 0 and (x.get('Team_DRB', 0) + x.get('Opp_ORB', 0)) > 0) else 0, axis=1)
+
     h2h_totals['Team_Name'] = target_team
 
     return h2h_totals
-
 @st.cache_data(max_entries=10, ttl=3600, show_spinner=False)
 def get_league_player_leaderboard_classic_v4(league, season, phase_ui, avg_mode):
     all_teams = get_teams_in_league(league, season)
@@ -1407,7 +1399,7 @@ def to_per_100(stats):
     
     return adj
 
-@st.cache_data(max_entries=150, show_spinner=False)
+@st.cache_data(max_entries=80, show_spinner=False)
 def get_raw_game_data_custom(file_path):
     try:
         df = read_table(file_path, header=None)
@@ -1964,13 +1956,12 @@ def load_cached_index(data_sig):
     return pd.DataFrame()
 
 def get_data_signature():
-    """Comprova la marca de sincronització i tots els fitxers de dades (.parquet i .xlsx)."""
+    """Comprova la marca de sincronització i el recompte de fitxers (.parquet i .xlsx)."""
     total_files = 0
-    newest_mtime = 0.0
     sync_stamp = "0"
 
     if not os.path.exists(DATA_BASE_PATH):
-        return "0_0_0"
+        return "0_0"
 
     ts_file = os.path.join(DATA_BASE_PATH, "sync_timestamp.txt")
     if os.path.exists(ts_file):
@@ -1986,14 +1977,8 @@ def get_data_signature():
             for f in files:
                 if f.endswith((".xlsx", ".parquet")) and not f.startswith("~$"):
                     total_files += 1
-                    try:
-                        mt = os.path.getmtime(os.path.join(root, f))
-                        if mt > newest_mtime:
-                            newest_mtime = mt
-                    except OSError:
-                        pass
 
-    return f"{sync_stamp}_{total_files}_{newest_mtime}"
+    return f"{sync_stamp}_{total_files}"
 
 def auto_sync_index_and_caches():
     """Detecta dades noves, neteja cachés si cal i carrega game_index.json en caché."""
@@ -3793,39 +3778,33 @@ if mode in ["season_agg", "h2h", "boxscores"] and analysis_type == "net_points":
 st.components.v1.html(
     """
     <script>
-        const lockInput = (input) => {
-            if (input && input.getAttribute('inputmode') !== 'none') {
-                // Suppress on-screen virtual keyboard
-                input.setAttribute('inputmode', 'none');
-                // Mark input as read-only to prevent browser text caret focus
-                input.setAttribute('readonly', 'true');
-                // Hide cursor caret
-                input.style.caretColor = 'transparent';
-            }
-        };
+        const parentWin = window.parent;
+        if (!parentWin.__kbLockInstalled) {
+            parentWin.__kbLockInstalled = true;
 
-        const lockAllInputs = () => {
-            const parentDoc = window.parent.document;
-            const inputs = parentDoc.querySelectorAll('div[data-baseweb="select"] input');
-            inputs.forEach(lockInput);
-        };
+            const lockInput = (input) => {
+                if (input && input.getAttribute('inputmode') !== 'none') {
+                    input.setAttribute('inputmode', 'none');
+                    input.setAttribute('readonly', 'true');
+                    input.style.caretColor = 'transparent';
+                }
+            };
 
-        // Access the main Streamlit page document outside this component's iframe
-        const parentDoc = window.parent.document;
+            const lockAllInputs = () => {
+                const inputs = parentWin.document.querySelectorAll('div[data-baseweb="select"] input');
+                inputs.forEach(lockInput);
+            };
 
-        // 1. Intercept touch/mouse interactions on parent synchronously before React processes them
-        parentDoc.addEventListener('touchstart', lockAllInputs, { passive: true });
-        parentDoc.addEventListener('mousedown', lockAllInputs, { passive: true });
+            parentWin.document.addEventListener('touchstart', lockAllInputs, { passive: true });
+            parentWin.document.addEventListener('mousedown', lockAllInputs, { passive: true });
+            parentWin.document.addEventListener('focusin', function(e) {
+                if (e.target && e.target.tagName === 'INPUT' && e.target.closest('div[data-baseweb="select"]')) {
+                    lockInput(e.target);
+                }
+            }, true);
 
-        // 2. Intercept programmatic focus on parent synchronously in the capture phase
-        parentDoc.addEventListener('focusin', function(e) {
-            if (e.target && e.target.tagName === 'INPUT' && e.target.closest('div[data-baseweb="select"]')) {
-                lockInput(e.target);
-            }
-        }, true);
-
-        // 3. Background loop to handle newly rendered select components
-        setInterval(lockAllInputs, 300);
+            parentWin.setInterval(lockAllInputs, 500);
+        }
     </script>
     """,
     height=0,
