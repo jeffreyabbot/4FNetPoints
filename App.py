@@ -9,7 +9,11 @@ import unicodedata
 from difflib import SequenceMatcher
 from matplotlib.colors import LinearSegmentedColormap
 from translations import LANG_OPTIONS, t, col_label
+from player_card import render_player_card
+from team_card import render_team_card
+
 #python -m streamlit run app.py   (para hacerlo funcionar)
+
 def render_section_footer(footer_key, **kwargs):
     st.markdown("---")
     with st.expander(t("footer_expander_title"), expanded=False):
@@ -273,7 +277,18 @@ def get_league_player_leaderboard(league, season, phase_ui, avg_mode):
     all_players_list = []
     
     if phase_ui == "Overall Season":
-        actual_phase = "Regular_Season" 
+        season_dir = os.path.join(DATA_BASE_PATH, league, season)
+        reg_dir = os.path.join(season_dir, "Regular_Season", "aggregate_individual")
+        if os.path.exists(reg_dir):
+            actual_phase = "Regular_Season"
+        elif os.path.exists(season_dir):
+            cand = [
+                d for d in sorted(os.listdir(season_dir))
+                if os.path.exists(os.path.join(season_dir, d, "aggregate_individual"))
+            ]
+            actual_phase = cand[0] if cand else "Regular_Season"
+        else:
+            actual_phase = "Regular_Season"
     else:
         actual_phase = phase_ui.split(" - ")[0].replace(" ", "_")
     
@@ -1355,7 +1370,45 @@ def display_player_table(df, title, show_off_def=False, show_shooting=False, is_
     for col in numeric_cols:
         col_config[col] = st.column_config.NumberColumn(col_label(col), width="small")
 
-    st.dataframe(styler, use_container_width=False, hide_index=True, height=dynamic_height, column_config=col_config)
+    table_key = f"tbl_{re.sub(r'[^A-Za-z0-9_]', '_', title)}"
+    last_sel_key = f"last_sel_{table_key}"
+    try:
+        event = st.dataframe(
+            styler,
+            use_container_width=False,
+            hide_index=True,
+            height=dynamic_height,
+            column_config=col_config,
+            on_select="rerun",
+            selection_mode="single-row",
+            key=table_key,
+        )
+        sel_rows = event.selection.rows if (event and hasattr(event, "selection")) else []
+        if not sel_rows:
+            st.session_state[last_sel_key] = []
+        elif sel_rows != st.session_state.get(last_sel_key, []):
+            sel_idx = sel_rows[0]
+            if 0 <= sel_idx < len(df_final):
+                row_clicked = df_final.iloc[sel_idx]
+                clicked_player = str(row_clicked[p_col]).strip()
+                is_team_row = (row_clicked.get("Pos", 0) == 0) or any(
+                    k in clicked_player.upper() for k in ["TEAM", "EQUIP", "TOTAL", "---"]
+                )
+                if not is_team_row:
+                    t_col = get_col("Team_Name")
+                    clicked_team = (
+                        str(row_clicked[t_col]).strip()
+                        if (t_col and t_col in row_clicked and pd.notna(row_clicked[t_col]))
+                        else title
+                    )
+                    st.session_state[last_sel_key] = list(sel_rows)
+                    st.session_state["pc_team"] = clicked_team
+                    st.session_state["pc_player"] = clicked_player
+                    st.session_state["pc_return_mode"] = st.session_state.get("mode_radio", "standings")
+                    st.session_state["pending_mode"] = "player_card"
+                    st.rerun()
+    except TypeError:
+        st.dataframe(styler, use_container_width=False, hide_index=True, height=dynamic_height, column_config=col_config)
     
 def get_teams_in_league(league, season):
     teams = set()
@@ -1651,6 +1704,308 @@ def calc_raw_factors(data, opp_drb, lg_effic, lg_orb_pct):
     rebounding = ((1 - lg_orb_pct) * data['orb'] - (lg_orb_pct * opp_drb)) * lg_effic
     free_throws = data['ftm'] - (0.4 * data['fta'] * lg_effic) + (0.06 * (data['fta'] - data['ftm']) * lg_effic)
     return {"Shooting": shooting, "Turnovers": turnovers, "Rebounding": rebounding, "Free Throws": free_throws}
+@st.cache_data(max_entries=10, ttl=1800, show_spinner=False)
+def get_all_teams_card_summary(league, season):
+    teams = get_teams_in_league(league, season)
+    if not teams:
+        return pd.DataFrame()
+
+    lg_effic, lg_orb_pct, lg_data = get_league_benchmarks(league, season)
+    lg_raw = calc_raw_factors(lg_data, lg_data['drb'], lg_effic, lg_orb_pct)
+
+    def _calc_2p3p(d):
+        f2m, f2a = clean_num(d.get('f2m', 0)), clean_num(d.get('f2a', 0))
+        f3m, f3a = clean_num(d.get('f3m', 0)), clean_num(d.get('f3a', 0))
+        n2 = (f2m * 2) - (f2m * lg_effic) - ((1 - lg_orb_pct) * (f2a - f2m) * lg_effic)
+        n3 = (f3m * 3) - (f3m * lg_effic) - ((1 - lg_orb_pct) * (f3a - f3m) * lg_effic)
+        return n2, n3
+
+    lg_2p, lg_3p = _calc_2p3p(lg_data)
+
+    mask_ls = (df_index['league'] == league) & (df_index['season'] == season)
+    df_ls = df_index[mask_ls]
+    wins_map = {tm: 0 for tm in teams}
+    losses_map = {tm: 0 for tm in teams}
+    norm_map = {normalize_str(tm): tm for tm in teams}
+
+    def _resolve_team(raw_name):
+        if raw_name in wins_map:
+            return raw_name
+        nr = normalize_str(raw_name)
+        if nr in norm_map:
+            return norm_map[nr]
+        rw = get_sig_words(raw_name)
+        best_tm, best_score = None, 0
+        for tm in teams:
+            overlap = len(rw & get_sig_words(tm))
+            if overlap > best_score:
+                best_score = overlap
+                best_tm = tm
+        return best_tm if best_score > 0 else None
+
+    for _, r in df_ls.iterrows():
+        p1_n, p2_n = r['pts1'], r['pts2']
+        m1 = _resolve_team(r['t1'])
+        m2 = _resolve_team(r['t2'])
+        if p1_n > p2_n:
+            if m1: wins_map[m1] += 1
+            if m2: losses_map[m2] += 1
+        elif p2_n > p1_n:
+            if m2: wins_map[m2] += 1
+            if m1: losses_map[m1] += 1
+    rows = []
+    for tm in teams:
+        t_off = get_per_game_volumes(tm, league, season, "TOTAL")
+        t_def = get_per_game_volumes(tm, league, season, "Rival")
+        if t_off['pts'] == 0:
+            continue
+
+        t_off_raw = calc_raw_factors(t_off, t_def['drb'], lg_effic, lg_orb_pct)
+        t_def_raw = calc_raw_factors(t_def, t_off['drb'], lg_effic, lg_orb_pct)
+        off_i = {k: t_off_raw[k] - lg_raw[k] for k in lg_raw}
+        def_i = {k: lg_raw[k] - t_def_raw[k] for k in lg_raw}
+        net_i = {k: off_i[k] + def_i[k] for k in lg_raw}
+
+        o2, o3 = _calc_2p3p(t_off)
+        d2, d3 = _calc_2p3p(t_def)
+        net_2p = (o2 - lg_2p) + (lg_2p - d2)
+        net_3p = (o3 - lg_3p) + (lg_3p - d3)
+
+        p_off = get_4f_percentages(t_off, t_def)
+        p_def = get_4f_percentages(t_def, t_off)
+        drb_pct = t_off['drb'] / (t_off['drb'] + t_def['orb']) if (t_off['drb'] + t_def['orb']) > 0 else 0.0
+
+        poss = (t_off['f2a'] + t_off['f3a']) + 0.44 * t_off['fta'] - t_off['orb'] + t_off['tov']
+        opp_poss = (t_def['f2a'] + t_def['f3a']) + 0.44 * t_def['fta'] - t_def['orb'] + t_def['tov']
+        pace = 0.5 * (poss + opp_poss)
+        off_rtg = (100.0 * t_off['pts'] / poss) if poss > 0 else 0.0
+        def_rtg = (100.0 * t_def['pts'] / opp_poss) if opp_poss > 0 else 0.0
+        t_adj = to_per_100(t_off)
+
+        rows.append({
+            "Team": tm,
+            "GP": t_off["gp"],
+            "W": wins_map.get(tm, 0),
+            "L": losses_map.get(tm, 0),
+            "Pts_For": t_off["pts"],
+            "Pts_Against": t_def["pts"],
+            "f2m": t_off["f2m"], "f2a": t_off["f2a"],
+            "f3m": t_off["f3m"], "f3a": t_off["f3a"],
+            "ftm": t_off["ftm"], "fta": t_off["fta"],
+            "Total_NP": sum(net_i.values()),
+            "Off_NP": sum(off_i.values()),
+            "Def_NP": sum(def_i.values()),
+            "Net_Shooting": net_i["Shooting"],
+            "Net_TOV": net_i["Turnovers"],
+            "Net_ORB": net_i["Rebounding"],
+            "Net_FT": net_i["Free Throws"],
+            "Net_2P": net_2p,
+            "Net_3P": net_3p,
+            "eFG%": p_off["eFG%"],
+            "TO%": p_off["TO%"],
+            "ORB%": p_off["ORB%"],
+            "FTR": p_off["FTR"],
+            "Opp eFG%": p_def["eFG%"],
+            "Opp TO%": p_def["TO%"],
+            "Opp ORB%": p_def["ORB%"],
+            "DRB%": drb_pct,
+            "Poss": poss,
+            "Opp_Poss": opp_poss,
+            "Pace": pace,
+            "Off_Rtg": off_rtg,
+            "Def_Rtg": def_rtg,
+            "Net_Rtg": off_rtg - def_rtg,
+            "FB_100": t_adj.get("pts_fb", 0),
+            "2nd_100": t_adj.get("pts_2nd_ch", 0),
+            "TO_Pts_100": t_adj.get("pts_off_to", 0),
+        })
+
+    return pd.DataFrame(rows)
+
+@st.cache_data(max_entries=20, ttl=1800, show_spinner=False)
+def get_team_prev5_stats(team_name, league, season):
+    mask = (
+        (df_index['league'] == league)
+        & (df_index['season'] == season)
+        & ((df_index['t1'] == team_name) | (df_index['t2'] == team_name))
+    )
+    games = df_index[mask].copy()
+    if len(games) < 7:
+        return None
+
+    def _gid(p):
+        m = re.search(r'(\d+)', os.path.basename(str(p)))
+        return int(m.group(1)) if m else 0
+
+    games['_gid'] = games['path'].apply(_gid)
+    games = games.sort_values('_gid')
+    prev_games = games.iloc[:-5]
+    n_prev = len(prev_games)
+    if n_prev == 0:
+        return None
+
+    keys = ['pts', 'f2m', 'f2a', 'f3m', 'f3a', 'ftm', 'fta', 'drb', 'orb', 'tov', 'pts_off_to', 'pts_2nd_ch', 'pts_fb']
+    acc_self = {k: 0.0 for k in keys}
+    acc_opp = {k: 0.0 for k in keys}
+    n_team = normalize_str(team_name)
+    loaded = 0
+
+    for _, row in prev_games.iterrows():
+        gd = get_raw_game_data_custom(row['path'])
+        if not gd:
+            continue
+        is_t1 = normalize_str(row['t1']) == n_team
+        raw_s = gd['t1_stats'] if is_t1 else gd['t2_stats']
+        raw_o = gd['t2_stats'] if is_t1 else gd['t1_stats']
+        loaded += 1
+        for k in keys:
+            acc_self[k] += float(raw_s.get(k, 0))
+            acc_opp[k] += float(raw_o.get(k, 0))
+
+    if loaded == 0:
+        return None
+
+    t_off = {k: v / loaded for k, v in acc_self.items()}
+    t_def = {k: v / loaded for k, v in acc_opp.items()}
+
+    lg_effic, lg_orb_pct, lg_data = get_league_benchmarks(league, season)
+    lg_raw = calc_raw_factors(lg_data, lg_data['drb'], lg_effic, lg_orb_pct)
+    t_off_raw = calc_raw_factors(t_off, t_def['drb'], lg_effic, lg_orb_pct)
+    t_def_raw = calc_raw_factors(t_def, t_off['drb'], lg_effic, lg_orb_pct)
+    off_i = {k: t_off_raw[k] - lg_raw[k] for k in lg_raw}
+    def_i = {k: lg_raw[k] - t_def_raw[k] for k in lg_raw}
+    net_i = {k: off_i[k] + def_i[k] for k in lg_raw}
+
+    p_off = get_4f_percentages(t_off, t_def)
+    p_def = get_4f_percentages(t_def, t_off)
+    drb_pct = t_off['drb'] / (t_off['drb'] + t_def['orb']) if (t_off['drb'] + t_def['orb']) > 0 else 0.0
+
+    poss = (t_off['f2a'] + t_off['f3a']) + 0.44 * t_off['fta'] - t_off['orb'] + t_off['tov']
+    opp_poss = (t_def['f2a'] + t_def['f3a']) + 0.44 * t_def['fta'] - t_def['orb'] + t_def['tov']
+    pace = 0.5 * (poss + opp_poss)
+    off_rtg = (100.0 * t_off['pts'] / poss) if poss > 0 else 0.0
+    def_rtg = (100.0 * t_def['pts'] / opp_poss) if opp_poss > 0 else 0.0
+    t_adj = to_per_100(t_off)
+
+    return {
+        "2P%": t_off["f2m"] / t_off["f2a"] if t_off["f2a"] > 0 else float("nan"),
+        "f2a": t_off["f2a"],
+        "3P%": t_off["f3m"] / t_off["f3a"] if t_off["f3a"] > 0 else float("nan"),
+        "f3a": t_off["f3a"],
+        "FT%": t_off["ftm"] / t_off["fta"] if t_off["fta"] > 0 else float("nan"),
+        "fta": t_off["fta"],
+        "Total_NP": sum(net_i.values()),
+        "Off_NP": sum(off_i.values()),
+        "Def_NP": sum(def_i.values()),
+        "Net_Shooting": net_i["Shooting"],
+        "Net_TOV": net_i["Turnovers"],
+        "Net_ORB": net_i["Rebounding"],
+        "Net_FT": net_i["Free Throws"],
+        "eFG%": p_off["eFG%"],
+        "TO%": p_off["TO%"],
+        "ORB%": p_off["ORB%"],
+        "FTR": p_off["FTR"],
+        "Opp eFG%": p_def["eFG%"],
+        "Opp TO%": p_def["TO%"],
+        "Opp ORB%": p_def["ORB%"],
+        "DRB%": drb_pct,
+        "Pace": pace,
+        "Off_Rtg": off_rtg,
+        "Def_Rtg": def_rtg,
+        "Net_Rtg": off_rtg - def_rtg,
+        "FB_100": t_adj.get("pts_fb", 0),
+        "2nd_100": t_adj.get("pts_2nd_ch", 0),
+        "TO_Pts_100": t_adj.get("pts_off_to", 0),
+    }
+
+
+@st.cache_data(max_entries=30, ttl=1800, show_spinner=False)
+def get_player_prev5_stats(player_name, team_name, league, season):
+    mask = (
+        (df_index['league'] == league)
+        & (df_index['season'] == season)
+        & ((df_index['t1'] == team_name) | (df_index['t2'] == team_name))
+    )
+    games = df_index[mask].copy()
+    if len(games) < 7:
+        return None
+
+    def _gid(p):
+        m = re.search(r'(\d+)', os.path.basename(str(p)))
+        return int(m.group(1)) if m else 0
+
+    games['_gid'] = games['path'].apply(_gid)
+    games = games.sort_values('_gid')
+
+    c_rows = []
+    np_rows = []
+    for _, row in games.iterrows():
+        df_c = load_single_game_classic_individual(row['path'], team_name)
+        if df_c is not None and not df_c.empty:
+            p_col = next((c for c in df_c.columns if c.upper() == 'PLAYER'), 'Player')
+            m_c = df_c[df_c[p_col].apply(lambda x: robust_player_match(x, player_name))]
+            if not m_c.empty:
+                c_rows.append(m_c.iloc[0].to_dict())
+
+                df_n = load_single_game_individual(row['path'], team_name)
+                if df_n is not None and not df_n.empty:
+                    p_col_n = next((c for c in df_n.columns if c.upper() == 'PLAYER'), 'Player')
+                    m_n = df_n[df_n[p_col_n].apply(lambda x: robust_player_match(x, player_name))]
+                    if not m_n.empty:
+                        np_rows.append(m_n.iloc[0].to_dict())
+
+    if len(c_rows) < 7:
+        return None
+
+    prev_c = pd.DataFrame(c_rows[:-5])
+    n_prev = len(prev_c)
+
+    def _sum(col):
+        return pd.to_numeric(prev_c.get(col, 0), errors='coerce').fillna(0).sum()
+
+    pts_s, f2m_s, f2a_s, f3m_s, f3a_s = _sum("PTS"), _sum("F2M"), _sum("F2A"), _sum("F3M"), _sum("F3A")
+    ftm_s, fta_s, as_s, orb_s, drb_s, tov_s = _sum("FTM"), _sum("FTA"), _sum("AS"), _sum("ORB"), _sum("DRB"), _sum("TOV")
+    fga_s, fgm_s, min_s, plays_s = _sum("FGA"), _sum("FGM"), _sum("MIN"), _sum("Plays")
+    fb_s, ch2_s, pot_s = _sum("Fast_Break"), _sum("2nd_Chance"), _sum("Pts_off_TO")
+
+    t_fga_s, t_fta_s, t_tov_s = _sum("Team_FGA"), _sum("Team_FTA"), _sum("Team_TOV")
+    t_orb_s, o_drb_s, t_drb_s, o_orb_s, t_mp_s = _sum("Team_ORB"), _sum("Opp_DRB"), _sum("Team_DRB"), _sum("Opp_ORB"), _sum("Team_MP")
+
+    denom_tov = fga_s + 0.44 * fta_s + tov_s
+    denom_ts = 2 * (fga_s + 0.44 * fta_s)
+    denom_usg = min_s * (t_fga_s + 0.44 * t_fta_s + t_tov_s)
+
+    res = {
+        "PTS": pts_s / n_prev,
+        "2P%": f2m_s / f2a_s if f2a_s > 0 else float("nan"),
+        "F2A": f2a_s / n_prev,
+        "3P%": f3m_s / f3a_s if f3a_s > 0 else float("nan"),
+        "F3A": f3a_s / n_prev,
+        "FT%": ftm_s / fta_s if fta_s > 0 else float("nan"),
+        "FTA": fta_s / n_prev,
+        "eFG%": (fgm_s + 0.5 * f3m_s) / fga_s if fga_s > 0 else 0.0,
+        "TS%": pts_s / denom_ts if denom_ts > 0 else 0.0,
+        "TO%": tov_s / denom_tov if denom_tov > 0 else 0.0,
+        "FTR": ftm_s / fga_s if fga_s > 0 else 0.0,
+        "AST/TO": as_s / tov_s if tov_s > 0 else 0.0,
+        "Pts/Play": pts_s / plays_s if plays_s > 0 else 0.0,
+        "USG%": (denom_tov * (t_mp_s / 5.0)) / denom_usg if denom_usg > 0 else 0.0,
+        "OR%": (orb_s * (t_mp_s / 5.0)) / (min_s * (t_orb_s + o_drb_s)) if (min_s * (t_orb_s + o_drb_s)) > 0 else 0.0,
+        "DR%": (drb_s * (t_mp_s / 5.0)) / (min_s * (t_drb_s + o_orb_s)) if (min_s * (t_drb_s + o_orb_s)) > 0 else 0.0,
+        "Fast_Break": fb_s / n_prev,
+        "2nd_Chance": ch2_s / n_prev,
+        "Pts_off_TO": pot_s / n_prev,
+    }
+
+    if len(np_rows) >= 6:
+        prev_n = pd.DataFrame(np_rows[:-5] if len(np_rows) >= 7 else np_rows[:-min(5, len(np_rows)-1)])
+        up_map = {str(c).upper(): c for c in prev_n.columns}
+        for k in ["TOTAL_NP", "OFF_NP", "DEF_NP", "NET_SHOOTING", "NET_TOV", "NET_ORB", "NET_FT"]:
+            if k in up_map:
+                res[k] = pd.to_numeric(prev_n[up_map[k]], errors='coerce').fillna(0).mean()
+
+    return res
+
 def plot_4f_comparison(data_l, data_r, team_l, team_r):
     labels = ["Shooting", "Rebounding", "Turnovers", "Free Throws"]
     display_labels = [t(f"factor_{k}") for k in labels]
@@ -2015,7 +2370,32 @@ def auto_sync_index_and_caches():
 
 df_index = auto_sync_index_and_caches()
 
-# --- 0. LANGUAGE SELECTOR ---
+# --- 0. NAVIGATION STATE & URL QUERY PARAMS ---
+if "qp_initialized" not in st.session_state:
+    st.session_state["qp_initialized"] = True
+    qp = st.query_params
+    if qp.get("view") in ["player_card", "team_card"]:
+        lg_qp = qp.get("league")
+        sn_qp = qp.get("season")
+        if lg_qp in df_index["league"].unique():
+            st.session_state["league_select"] = lg_qp
+            if sn_qp and sn_qp in df_index[df_index["league"] == lg_qp]["season"].unique():
+                st.session_state["season_sel"] = sn_qp
+        if qp.get("view") == "player_card":
+            if qp.get("team"):
+                st.session_state["pc_team"] = qp.get("team")
+            if qp.get("player"):
+                st.session_state["pc_player"] = qp.get("player")
+            st.session_state["mode_radio"] = "player_card"
+        else:
+            if qp.get("team"):
+                st.session_state["tc_team"] = qp.get("team")
+            st.session_state["mode_radio"] = "team_card"
+
+if "pending_mode" in st.session_state:
+    st.session_state["mode_radio"] = st.session_state.pop("pending_mode")
+
+# --- 0B. LANGUAGE SELECTOR ---
 st.sidebar.radio(
     t("lang_label"),
     list(LANG_OPTIONS.keys()),
@@ -2036,10 +2416,12 @@ st.sidebar.markdown("---")
 st.sidebar.title(t("sidebar_title"))
 mode = st.sidebar.radio(
     t("sidebar_view_mode"),
-    ["home", "season_agg", "h2h", "boxscores", "team_perf", "standings"],
+    ["home", "season_agg", "h2h", "boxscores", "team_perf", "standings", "player_card", "team_card"],
     format_func=lambda k: t(f"mode_{k}"),
     key="mode_radio",
 )
+if mode not in ["player_card", "team_card"] and st.query_params.get("view") in ["player_card", "team_card"]:
+    st.query_params.clear()
 analysis_type = st.sidebar.selectbox(
     t("sidebar_analysis_cat"),
     ["net_points", "classic"],
@@ -2905,14 +3287,41 @@ elif mode == "standings":
                 if col not in ["Pos", "Team_Logo", "Team"]:
                     col_config_standings[col] = st.column_config.NumberColumn(col_label(col), width="small")
 
-            st.dataframe(
-                styler,
-                use_container_width=False,
-                height=dynamic_height_standings,
-                hide_index=True,
-                column_order=cols_visible,
-                column_config=col_config_standings,
-            )
+            standings_tbl_key = "tbl_team_standings"
+            last_team_sel_key = "last_sel_team_standings"
+            try:
+                event_t = st.dataframe(
+                    styler,
+                    use_container_width=False,
+                    height=dynamic_height_standings,
+                    hide_index=True,
+                    column_order=cols_visible,
+                    column_config=col_config_standings,
+                    on_select="rerun",
+                    selection_mode="single-row",
+                    key=standings_tbl_key,
+                )
+                sel_rows_t = event_t.selection.rows if (event_t and hasattr(event_t, "selection")) else []
+                if not sel_rows_t:
+                    st.session_state[last_team_sel_key] = []
+                elif sel_rows_t != st.session_state.get(last_team_sel_key, []):
+                    sel_idx_t = sel_rows_t[0]
+                    if 0 <= sel_idx_t < len(standings_df):
+                        clicked_team = str(standings_df.iloc[sel_idx_t]["Team"]).strip()
+                        st.session_state[last_team_sel_key] = list(sel_rows_t)
+                        st.session_state["tc_team"] = clicked_team
+                        st.session_state["tc_return_mode"] = "standings"
+                        st.session_state["pending_mode"] = "team_card"
+                        st.rerun()
+            except TypeError:
+                st.dataframe(
+                    styler,
+                    use_container_width=False,
+                    height=dynamic_height_standings,
+                    hide_index=True,
+                    column_order=cols_visible,
+                    column_config=col_config_standings,
+                )
             render_section_footer("footer_standings_team", lg_effic=f"{lg_effic:.2f}", lg_orb=f"{lg_orb_pct:.1%}")
 
     with tab_standings_players:
@@ -2965,7 +3374,76 @@ elif mode == "standings":
                     np_hi="+1.50", np_lo="-1.00", def_hi="+0.50", def_lo="-0.50",
                     usg_hi="25%", usg_lo="15%", efg_m="8%", to_m="5%",
                 )
+elif mode == "player_card":
+    ret_mode = st.session_state.get("pc_return_mode")
+    if ret_mode and ret_mode != "player_card":
+        back_lbl = {"CA": "← Tornar a la taula", "ES": "← Volver a la tabla", "EN": "← Back to table"}.get(
+            st.session_state.get("lang", "CA"), "← Back"
+        )
+        if st.button(back_lbl, key="pc_back_btn"):
+            st.session_state["pending_mode"] = st.session_state.pop("pc_return_mode")
+            st.query_params.clear()
+            st.rerun()
 
+    with st.spinner(t("gathering_players")):
+        teams_in_lg = get_teams_in_league(league, season)
+        df_lg_c = get_league_player_leaderboard_classic_v4(league, season, "Overall Season", "Scouting (Player GP)")
+        df_lg_n = get_league_player_leaderboard(league, season, "Overall Season", "Scouting (Player GP)")
+
+    try:
+        st.query_params["league"] = league
+        st.query_params["season"] = season
+    except Exception:
+        pass
+
+    render_player_card(
+        league=league,
+        season=season,
+        teams_list=teams_in_lg,
+        df_league_classic=df_lg_c,
+        df_league_net=df_lg_n,
+        get_team_icon_fn=get_team_icon,
+        robust_match_fn=robust_player_match,
+        lg_effic=lg_effic,
+        get_player_prev5_fn=get_player_prev5_stats,
+        lg_orb_pct=lg_orb_pct,
+    )
+elif mode == "team_card":
+    ret_mode_t = st.session_state.get("tc_return_mode")
+    if ret_mode_t and ret_mode_t != "team_card":
+        back_lbl_t = {"CA": "← Tornar a la taula", "ES": "← Volver a la tabla", "EN": "← Back to table"}.get(
+            st.session_state.get("lang", "CA"), "← Back"
+        )
+        if st.button(back_lbl_t, key="tc_back_btn"):
+            st.session_state["pending_mode"] = st.session_state.pop("tc_return_mode")
+            st.query_params.clear()
+            st.rerun()
+
+    with st.spinner(t("calc_standings")):
+        teams_in_lg = get_teams_in_league(league, season)
+        df_teams_sum = get_all_teams_card_summary(league, season)
+        df_lg_c = get_league_player_leaderboard_classic_v4(league, season, "Overall Season", "Scouting (Player GP)")
+        df_lg_n = get_league_player_leaderboard(league, season, "Overall Season", "Scouting (Player GP)")
+
+    try:
+        st.query_params["league"] = league
+        st.query_params["season"] = season
+    except Exception:
+        pass
+
+    render_team_card(
+        league=league,
+        season=season,
+        teams_list=teams_in_lg,
+        df_teams_summary=df_teams_sum,
+        df_league_classic=df_lg_c,
+        df_league_net=df_lg_n,
+        get_team_icon_fn=get_team_icon,
+        robust_match_fn=robust_player_match,
+        get_team_prev5_fn=get_team_prev5_stats,
+        lg_effic=lg_effic,
+        lg_orb_pct=lg_orb_pct,
+    )
 # --- 5. MODE: GAMES BOXSCORES (Single Game) ---
 else:
     df_f = df_league[df_league['season'] == season].copy()
