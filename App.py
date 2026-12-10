@@ -1245,7 +1245,9 @@ def display_player_table(df, title, show_off_def=False, show_shooting=False, is_
     df_final = pd.concat([df_humans, df_team_row])
 
     # 4. BUILD COLUMN LIST
-    cols_to_show = ['Pos', p_col]
+    cols_to_show = ['Pos']
+    if get_col('Team_Logo'): cols_to_show.append(get_col('Team_Logo'))
+    cols_to_show.append(p_col)
     if get_col('Team_Name'): cols_to_show.append(get_col('Team_Name'))
     if get_col('GP'): cols_to_show.append(get_col('GP'))
     if get_col('Total_NP'): cols_to_show.append(get_col('Total_NP'))
@@ -1275,7 +1277,7 @@ def display_player_table(df, title, show_off_def=False, show_shooting=False, is_
         add_factor_group(f)
 
     cols_to_show = [c for i, c in enumerate(cols_to_show) if c in df_final.columns and c not in cols_to_show[:i]]
-    text_cols = ['Pos', p_col, get_col('Team_Name'), get_col('Team'), get_col('GP')]
+    text_cols = ['Pos', get_col('Team_Logo'), p_col, get_col('Team_Name'), get_col('Team'), get_col('GP')]
     numeric_cols = [c for c in cols_to_show if c not in text_cols]
 
     # 5. FORMATTING MAP
@@ -1343,9 +1345,13 @@ def display_player_table(df, title, show_off_def=False, show_shooting=False, is_
     # 9. RENDER
     dynamic_height = (len(df_final) * 36) + 45
     col_config = {
-    "Pos": st.column_config.NumberColumn(col_label("Pos"), width="small"),
-    p_col: st.column_config.TextColumn(t("col_player"), width="medium"),
-    }   
+     "Pos": st.column_config.NumberColumn(col_label("Pos"), width="small"),
+     p_col: st.column_config.TextColumn(t("col_player"), width="medium"),
+ }
+    if get_col('Team_Logo'):
+        col_config[get_col('Team_Logo')] = st.column_config.ImageColumn(" ", width="small")
+    if get_col('Team_Name'):
+        col_config[get_col('Team_Name')] = st.column_config.TextColumn(col_label("Team_Name"), width="small")
     for col in numeric_cols:
         col_config[col] = st.column_config.NumberColumn(col_label(col), width="small")
 
@@ -2949,10 +2955,11 @@ elif mode == "standings":
                     numeric_cols = df_league_players.select_dtypes(include=['number']).columns
                     sort_col = numeric_cols[0] if not numeric_cols.empty else df_league_players.columns[0]
 
-                df_leaderboard = df_league_players.sort_values(sort_col, ascending=False)
+                df_leaderboard = df_league_players.sort_values(sort_col, ascending=False).head(100).copy()
+                df_leaderboard['Team_Logo'] = df_leaderboard['Team_Name'].apply(lambda tm: get_team_icon(tm, league))
 
                 st.markdown(f"### {title_prefix} ({phase_disp})")
-                display_player_table(df_leaderboard.head(100), "League Leaderboard", exp_ld_offdef, exp_ld_shoot, is_large_sample=True)
+                display_player_table(df_leaderboard, "League Leaderboard", exp_ld_offdef, exp_ld_shoot, is_large_sample=True)
                 render_section_footer(
                     "footer_standings_players",
                     np_hi="+1.50", np_lo="-1.00", def_hi="+0.50", def_lo="-0.50",
