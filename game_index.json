@@ -20574,6 +20574,17 @@
         "season": "2026-27",
         "phase": "Regular Season - B",
         "round": "Round 01",
+        "t1": "CLASS BASQUET SANT ANTONI",
+        "t2": "INTERMAQUINAS BENICARLO",
+        "pts1": 82,
+        "pts2": 74,
+        "path": "informes_data/Segunda FEB/2026-27/Regular_Season/raw/boxscore_full_analysis_2536297_LIGAREGULARB.parquet"
+    },
+    {
+        "league": "Segunda FEB",
+        "season": "2026-27",
+        "phase": "Regular Season - B",
+        "round": "Round 01",
         "t1": "CLUB ESPORTIU B\u00c0SQUET LL\u00cdRIA",
         "t2": "LOBE TU PROVINCIA HUESCA LA MAGIA",
         "pts1": 84,
