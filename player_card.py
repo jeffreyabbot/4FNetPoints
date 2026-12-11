@@ -1191,15 +1191,27 @@ def render_player_card(
         st.session_state.get("lang", "CA"), "Download PDF Card"
     )
     safe_fname = re.sub(r"[^A-Za-z0-9_-]+", "_", f"{sel_player}_{league}_{season}").strip("_")
-    pdf_bytes = _generate_player_pdf_bytes(json.dumps(pdf_payload, sort_keys=True))
+    prep_lbl = {"CA": "Preparar Fitxa en PDF", "ES": "Preparar Ficha en PDF", "EN": "Prepare PDF Card"}.get(
+        st.session_state.get("lang", "CA"), "Prepare PDF Card"
+    )
+    safe_fname = re.sub(r"[^A-Za-z0-9_-]+", "_", f"{sel_player}_{league}_{season}").strip("_")
+    pc_pdf_sig = f"{league}_{season}_{sel_team}_{sel_player}_{min_gp_pool}_{st.session_state.get('lang', 'CA')}"
 
     st.markdown("---")
     c_dl1, c_dl2, c_dl3 = st.columns([1, 1, 1])
     with c_dl2:
-        st.download_button(
-            label=dl_lbl, data=pdf_bytes, file_name=f"{safe_fname}.pdf",
-            mime="application/pdf", use_container_width=True, key="pc_download_pdf_btn",
-        )
+        if st.button(prep_lbl, use_container_width=True, key="pc_prep_pdf_btn"):
+            st.session_state["pc_pdf_ready"] = {
+                "sig": pc_pdf_sig,
+                "bytes": _generate_player_pdf_bytes(json.dumps(pdf_payload, sort_keys=True)),
+                "fname": f"{safe_fname}.pdf",
+            }
+        ready_pc = st.session_state.get("pc_pdf_ready")
+        if ready_pc and ready_pc["sig"] == pc_pdf_sig:
+            st.download_button(
+                label=dl_lbl, data=ready_pc["bytes"], file_name=ready_pc["fname"],
+                mime="application/pdf", use_container_width=True, key="pc_download_pdf_btn",
+            )
 
     st.caption(t("pc_footer_note", min_gp=min_gp_pool))
     render_reliability_expander(gp, is_team=False)

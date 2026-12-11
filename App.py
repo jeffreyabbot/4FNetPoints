@@ -708,6 +708,8 @@ def load_single_game_individual(file_path, target_team):
         
     except Exception:
         return None
+
+@st.cache_data(max_entries=40, ttl=3600, show_spinner=False)
 def get_h2h_stats(t1, t2, league, season):
     def make_match_key(text):
         if not text: return ""
@@ -754,6 +756,8 @@ def get_h2h_stats(t1, t2, league, season):
             t2_sum[k] += float(raw_s2.get(k, 0))
 
     return t1_sum, t2_sum
+
+@st.cache_data(max_entries=40, ttl=3600, show_spinner=False)
 def load_h2h_individual_data(target_team, opponent_team, league, season):
     # 1. Significant Words for matching
     def get_sig_words(text):
@@ -798,6 +802,7 @@ def load_h2h_individual_data(target_team, opponent_team, league, season):
             h2h_totals[col] = h2h_totals[col] / len(matchup_games)
         
     return h2h_totals
+@st.cache_data(max_entries=120, ttl=3600, show_spinner=False)
 def get_per_game_volumes_by_phase(team_name, league, season, phase, row_label="TOTAL"):
     folder_phase = phase.split(" - ")[0].replace(" ", "_")
     target_path = os.path.join(DATA_BASE_PATH, league, season, folder_phase, "aggregate")
@@ -830,6 +835,7 @@ def get_per_game_volumes_by_phase(team_name, league, season, phase, row_label="T
             return empty_stats
     return empty_stats
 
+@st.cache_data(max_entries=120, ttl=3600, show_spinner=False)
 def get_per_game_volumes(team_name, league, season, row_label="TOTAL"):
     total_gp = 0
     stats_acc = {
@@ -1057,12 +1063,27 @@ def load_single_game_classic_individual(file_path, target_team):
         df_players['FGA'] = df_players['F2A'] + df_players['F3A']
         df_players['FGM'] = df_players['F2M'] + df_players['F3M']
 
-        df_players['eFG%'] = df_players.apply(lambda x: (x['FGM'] + 0.5 * x['F3M']) / x['FGA'] if x['FGA'] > 0 else 0, axis=1)
-        df_players['TO%'] = df_players.apply(lambda x: x['TOV'] / (x['FGA'] + 0.44 * x['FTA'] + x['TOV']) if (x['FGA'] + 0.44 * x['FTA'] + x['TOV']) > 0 else 0, axis=1)
-        df_players['FTR'] = df_players.apply(lambda x: x['FTM'] / x['FGA'] if x['FGA'] > 0 else 0, axis=1)
-        df_players['USG%'] = df_players.apply(lambda x: ((x['FGA'] + 0.44 * x['FTA'] + x['TOV']) * (x['Team_MP'] / 5)) / (x['MIN'] * (x['Team_FGA'] + 0.44 * x['Team_FTA'] + x['Team_TOV'])) if (x['MIN'] > 0 and (x['Team_FGA'] + 0.44 * x['Team_FTA'] + x['Team_TOV']) > 0) else 0, axis=1)
-        df_players['OR%'] = df_players.apply(lambda x: (x['ORB'] * (x['Team_MP'] / 5)) / (x['MIN'] * (x['Team_ORB'] + x['Opp_DRB'])) if (x['MIN'] > 0 and (x['Team_ORB'] + x['Opp_DRB']) > 0) else 0, axis=1)
-        df_players['DR%'] = df_players.apply(lambda x: (x['DRB'] * (x['Team_MP'] / 5)) / (x['MIN'] * (x['Team_DRB'] + x['Opp_ORB'])) if (x['MIN'] > 0 and (x['Team_DRB'] + x['Opp_ORB']) > 0) else 0, axis=1)
+        fga = df_players['FGA']
+        fgm = df_players['FGM']
+        f3m = df_players['F3M']
+        ftm = df_players['FTM']
+        fta = df_players['FTA']
+        tov = df_players['TOV']
+        orb = df_players['ORB']
+        drb = df_players['DRB']
+        mins = df_players['MIN']
+        t_mp = df_players['Team_MP']
+
+        df_players['eFG%'] = ((fgm + 0.5 * f3m) / fga.replace(0, float('nan'))).fillna(0.0)
+        tov_den = fga + 0.44 * fta + tov
+        df_players['TO%'] = (tov / tov_den.replace(0, float('nan'))).fillna(0.0)
+        df_players['FTR'] = (ftm / fga.replace(0, float('nan'))).fillna(0.0)
+        usg_den = mins * (df_players['Team_FGA'] + 0.44 * df_players['Team_FTA'] + df_players['Team_TOV'])
+        df_players['USG%'] = ((tov_den * (t_mp / 5.0)) / usg_den.replace(0, float('nan'))).fillna(0.0)
+        or_den = mins * (df_players['Team_ORB'] + df_players['Opp_DRB'])
+        df_players['OR%'] = ((orb * (t_mp / 5.0)) / or_den.replace(0, float('nan'))).fillna(0.0)
+        dr_den = mins * (df_players['Team_DRB'] + df_players['Opp_ORB'])
+        df_players['DR%'] = ((drb * (t_mp / 5.0)) / dr_den.replace(0, float('nan'))).fillna(0.0)
 
         return df_players
     except Exception:
@@ -1409,7 +1430,8 @@ def display_player_table(df, title, show_off_def=False, show_shooting=False, is_
                     st.rerun()
     except TypeError:
         st.dataframe(styler, use_container_width=False, hide_index=True, height=dynamic_height, column_config=col_config)
-    
+
+@st.cache_data(max_entries=30, ttl=3600, show_spinner=False)    
 def get_teams_in_league(league, season):
     teams = set()
     season_path = os.path.join(DATA_BASE_PATH, league, season)
@@ -2395,6 +2417,16 @@ def get_data_signature():
                     total_files += 1
 
     return f"{sync_stamp}_{total_files}"
+def is_local_environment():
+    try:
+        host = str(st.context.headers.get("Host", "")).lower()
+        if host:
+            return host.startswith("localhost") or host.startswith("127.0.0.1") or host.startswith("0.0.0.0")
+    except Exception:
+        pass
+    if os.path.exists("/mount/src"):
+        return False
+    return os.name == "nt"
 
 def auto_sync_index_and_caches():
     """Detecta dades noves, neteja cachés si cal i carrega game_index.json en caché."""
@@ -2506,17 +2538,6 @@ avg_efg = (lg_fgm + 0.5 * lg_data['f3m']) / lg_fga if lg_fga > 0 else 0.52
 avg_to = lg_data['tov'] / (lg_fga + 0.44 * lg_data['fta'] + lg_data['tov']) if (lg_fga + 0.44 * lg_data['fta'] + lg_data['tov']) > 0 else 0.16
 avg_ftr = lg_data['ftm'] / lg_fga if lg_fga > 0 else 0.25
 avg_orb = lg_orb_pct
-
-def is_local_environment():
-    try:
-        host = str(st.context.headers.get("Host", "")).lower()
-        if host:
-            return host.startswith("localhost") or host.startswith("127.0.0.1") or host.startswith("0.0.0.0")
-    except Exception:
-        pass
-    if os.path.exists("/mount/src"):
-        return False
-    return os.name == "nt"
 
 # --- 4. SYSTEM UTILITIES ---
 with st.sidebar.expander(t("sys_benchmarks"), expanded=False):

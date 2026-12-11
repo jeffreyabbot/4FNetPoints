@@ -934,15 +934,26 @@ def render_team_card(
     dl_lbl = t("tc_dl_pdf_def") if is_def_view else t("tc_dl_pdf_off")
     side_suffix = "Defensa" if is_def_view else "Atac"
     safe_fname = re.sub(r"[^A-Za-z0-9_-]+", "_", f"{sel_team}_{league}_{season}_{side_suffix}").strip("_")
-    pdf_bytes = _generate_team_pdf_bytes(json.dumps(pdf_payload, sort_keys=True))
+    prep_lbl_t = {"CA": "Preparar Fitxa d'Equip en PDF", "ES": "Preparar Ficha de Equipo en PDF", "EN": "Prepare Team PDF Card"}.get(
+        st.session_state.get("lang", "CA"), "Prepare Team PDF Card"
+    )
+    tc_pdf_sig = f"{league}_{season}_{sel_team}_{side_suffix}_{st.session_state.get('lang', 'CA')}"
 
     st.markdown("---")
     c_dl1, c_dl2, c_dl3 = st.columns([1, 1, 1])
     with c_dl2:
-        st.download_button(
-            label=dl_lbl, data=pdf_bytes, file_name=f"{safe_fname}.pdf",
-            mime="application/pdf", use_container_width=True, key="tc_download_pdf_btn",
-        )
+        if st.button(prep_lbl_t, use_container_width=True, key="tc_prep_pdf_btn"):
+            st.session_state["tc_pdf_ready"] = {
+                "sig": tc_pdf_sig,
+                "bytes": _generate_team_pdf_bytes(json.dumps(pdf_payload, sort_keys=True)),
+                "fname": f"{safe_fname}.pdf",
+            }
+        ready_tc = st.session_state.get("tc_pdf_ready")
+        if ready_tc and ready_tc["sig"] == tc_pdf_sig:
+            st.download_button(
+                label=dl_lbl, data=ready_tc["bytes"], file_name=ready_tc["fname"],
+                mime="application/pdf", use_container_width=True, key="tc_download_pdf_btn",
+            )
 
     render_advanced_pdf_exporter(
         league=league,
