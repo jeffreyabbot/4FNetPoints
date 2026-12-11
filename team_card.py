@@ -10,7 +10,7 @@ from PIL import Image
 from matplotlib.figure import Figure
 from matplotlib.patches import FancyBboxPatch, Polygon, Rectangle, Arc, Circle
 from matplotlib.offsetbox import OffsetImage, AnnotationBbox
-
+from pdf_reports import render_advanced_pdf_exporter
 from translations import t, col_label
 from player_card import (
     _safe_float,
@@ -81,9 +81,7 @@ def _build_team_radar(axes_labels, team_pctls):
     return fig
 
 
-@st.cache_data(max_entries=10, ttl=600, show_spinner=False)
-def _generate_team_pdf_bytes(payload_json):
-    d = json.loads(payload_json)
+def build_team_figure(d):
     lbl = d["labels"]
     is_def = d.get("is_def_view", False)
 
@@ -347,6 +345,12 @@ def _generate_team_pdf_bytes(payload_json):
 
     ax.text(50.0, 1.5, f"4Factors Net Points  ·  {lbl['tc_footer_note']}", color="#7f8c8d", fontsize=7.5, ha="center", va="center")
 
+    return fig
+
+
+@st.cache_data(max_entries=10, ttl=600, show_spinner=False)
+def _generate_team_pdf_bytes(payload_json):
+    fig = build_team_figure(json.loads(payload_json))
     buf = io.BytesIO()
     fig.savefig(buf, format="pdf", facecolor=fig.get_facecolor())
     fig.clf()
@@ -366,7 +370,9 @@ def render_team_card(
     lg_orb_pct,
     get_team_prev5_fn=None,
     team_def_zones=None,
+    get_player_prev5_fn=None,
 ):
+
     if df_teams_summary is None or df_teams_summary.empty or not teams_list:
         st.warning(t("tc_no_data"))
         return
@@ -856,70 +862,75 @@ def render_team_card(
             st.html(tp_html)
 
     # --- EXPORTAR A PDF (REFLECTINT ATAC O DEFENSA) ---
-    pdf_zone_list = [
-        {
-            "key": z_key,
-            "label": active_zones[z_key]["label"],
-            "fgm": active_zones[z_key]["fgm"],
-            "fga": active_zones[z_key]["fga"],
-            "efg": active_zones[z_key]["efg"],
-            "share": active_zones[z_key]["share"],
-            "pctl": active_zones[z_key]["pctl"],
-            "bar": active_zones[z_key]["bar"],
-            "fill_rgba": active_zones[z_key]["fill"],
+    def _make_team_pdf_payload(def_flag):
+        sel_z_map = def_zone_stats if def_flag else off_zone_stats
+        p_z_list = [
+            {
+                "key": z_key,
+                "label": sel_z_map[z_key]["label"],
+                "fgm": sel_z_map[z_key]["fgm"],
+                "fga": sel_z_map[z_key]["fga"],
+                "efg": sel_z_map[z_key]["efg"],
+                "share": sel_z_map[z_key]["share"],
+                "pctl": sel_z_map[z_key]["pctl"],
+                "bar": sel_z_map[z_key]["bar"],
+                "fill_rgba": sel_z_map[z_key]["fill"],
+            }
+            for z_key, _, _, _, _ in zone_defs
+        ]
+        for pz in p_z_list:
+            nums = [float(x) for x in re.findall(r"[\d.]+", pz["fill_rgba"])]
+            pz["fill_rgba"] = [nums[0] / 255.0, nums[1] / 255.0, nums[2] / 255.0, nums[3]] if len(nums) == 4 else [0.85, 0.85, 0.85, 0.5]
+
+        return {
+            "league": league,
+            "season": season,
+            "team": sel_team,
+            "gp": gp,
+            "wins": wins,
+            "losses": losses,
+            "ppg": ppg,
+            "oppg": oppg,
+            "tags": tags,
+            "team_logo": team_logo,
+            "is_def_view": def_flag,
+            "zone_list": p_z_list,
+            "splits_data": pdf_splits,
+            "radar_labels": radar_labels,
+            "radar_pctls": radar_pctls,
+            "np_data": {
+                "tot_np": tot_np, "p_np_tot": p_np_tot, "tr_tot": tr_tot,
+                "off_np": off_np, "p_off_np": p_off_np, "tr_off": tr_off,
+                "def_np": def_np, "p_def_np": p_def_np, "tr_def": tr_def,
+                "factors": pdf_np_factors,
+                "net_2p": net_2p,
+                "net_3p": net_3p,
+            },
+            "adv_metrics": pdf_adv_metrics,
+            "top_players": top_players_list,
+            "labels": {
+                "tc_badge": t("tc_badge"), "tc_record": t("tc_record"), "pc_games": t("pc_games"),
+                "tc_ppg_for": t("tc_ppg_for"), "tc_ppg_ag": t("tc_ppg_ag"),
+                "zone_title": t("tc_where_shoots_def") if def_flag else t("tc_where_shoots"),
+                "zone_sub": t("tc_court_sub_def") if def_flag else t("pc_court_sub"),
+                "zone_share_col": t("tc_share_shots_def") if def_flag else t("pc_share_shots"),
+                "zone_rank_col": t("tc_efg_rank_def") if def_flag else t("pc_efg_rank"),
+                "zone_mode_tag": t("tc_pdf_tag_def") if def_flag else t("tc_pdf_tag_off"),
+                "pc_zone": t("pc_zone"),
+                "pc_shooting_splits": t("pc_shooting_splits"), "pc_att_game": t("pc_att_game"),
+                "pc_efficiency": t("pc_efficiency"), "pc_volume": t("pc_volume"),
+                "tc_radar_title": t("tc_radar_title"), "tc_radar_sub": t("tc_radar_sub"),
+                "pc_np_title": t("pc_np_title"), "pc_adv_sit_title": t("pc_adv_sit_title"),
+                "tc_net_2p": t("tc_net_2p"), "tc_net_3p": t("tc_net_3p"),
+                "tc_top_players": t("tc_top_players"), "tc_footer_note": t("tc_footer_note"),
+                "off_np_lbl": col_label("Off_NP"), "def_np_lbl": col_label("Def_NP"),
+                "col_player": t("col_player"), "gp_lbl": col_label("GP"),
+                "zone_rim": t("zone_rim"), "zone_paint": t("zone_paint"), "zone_mr": t("zone_mr"),
+                "zone_cor3": t("zone_cor3"), "zone_atb3": t("zone_atb3"),
+            },
         }
-        for z_key, _, _, _, _ in zone_defs
-    ]
-    for pz in pdf_zone_list:
-        nums = [float(x) for x in re.findall(r"[\d.]+", pz["fill_rgba"])]
-        pz["fill_rgba"] = [nums[0] / 255.0, nums[1] / 255.0, nums[2] / 255.0, nums[3]] if len(nums) == 4 else [0.85, 0.85, 0.85, 0.5]
 
-    pdf_payload = {
-        "league": league,
-        "season": season,
-        "team": sel_team,
-        "gp": gp,
-        "wins": wins,
-        "losses": losses,
-        "ppg": ppg,
-        "oppg": oppg,
-        "tags": tags,
-        "team_logo": team_logo,
-        "is_def_view": is_def_view,
-        "zone_list": pdf_zone_list,
-        "splits_data": pdf_splits,
-        "radar_labels": radar_labels,
-        "radar_pctls": radar_pctls,
-        "np_data": {
-            "tot_np": tot_np, "p_np_tot": p_np_tot, "tr_tot": tr_tot,
-            "off_np": off_np, "p_off_np": p_off_np, "tr_off": tr_off,
-            "def_np": def_np, "p_def_np": p_def_np, "tr_def": tr_def,
-            "factors": pdf_np_factors,
-            "net_2p": net_2p,
-            "net_3p": net_3p,
-        },
-        "adv_metrics": pdf_adv_metrics,
-        "top_players": top_players_list,
-        "labels": {
-            "tc_badge": t("tc_badge"), "tc_record": t("tc_record"), "pc_games": t("pc_games"),
-            "tc_ppg_for": t("tc_ppg_for"), "tc_ppg_ag": t("tc_ppg_ag"),
-            "zone_title": z_title, "zone_sub": z_sub,
-            "zone_share_col": z_col_share, "zone_rank_col": z_col_rank,
-            "zone_mode_tag": t("tc_pdf_tag_def") if is_def_view else t("tc_pdf_tag_off"),
-            "pc_zone": t("pc_zone"),
-            "pc_shooting_splits": t("pc_shooting_splits"), "pc_att_game": t("pc_att_game"),
-            "pc_efficiency": t("pc_efficiency"), "pc_volume": t("pc_volume"),
-            "tc_radar_title": t("tc_radar_title"), "tc_radar_sub": t("tc_radar_sub"),
-            "pc_np_title": t("pc_np_title"), "pc_adv_sit_title": t("pc_adv_sit_title"),
-            "tc_net_2p": t("tc_net_2p"), "tc_net_3p": t("tc_net_3p"),
-            "tc_top_players": t("tc_top_players"), "tc_footer_note": t("tc_footer_note"),
-            "off_np_lbl": col_label("Off_NP"), "def_np_lbl": col_label("Def_NP"),
-            "col_player": t("col_player"), "gp_lbl": col_label("GP"),
-            "zone_rim": t("zone_rim"), "zone_paint": t("zone_paint"), "zone_mr": t("zone_mr"),
-            "zone_cor3": t("zone_cor3"), "zone_atb3": t("zone_atb3"),
-        },
-    }
-
+    pdf_payload = _make_team_pdf_payload(is_def_view)
     dl_lbl = t("tc_dl_pdf_def") if is_def_view else t("tc_dl_pdf_off")
     side_suffix = "Defensa" if is_def_view else "Atac"
     safe_fname = re.sub(r"[^A-Za-z0-9_-]+", "_", f"{sel_team}_{league}_{season}_{side_suffix}").strip("_")
@@ -932,6 +943,22 @@ def render_team_card(
             label=dl_lbl, data=pdf_bytes, file_name=f"{safe_fname}.pdf",
             mime="application/pdf", use_container_width=True, key="tc_download_pdf_btn",
         )
+
+    render_advanced_pdf_exporter(
+        league=league,
+        season=season,
+        sel_team=sel_team,
+        team_gp=gp,
+        team_logo=team_logo,
+        df_league_classic=df_league_classic,
+        df_league_net=df_league_net,
+        lg_effic=lg_effic,
+        lg_orb_pct=lg_orb_pct,
+        robust_match_fn=robust_match_fn,
+        build_team_payload_fn=_make_team_pdf_payload,
+        build_team_figure_fn=build_team_figure,
+        get_player_prev5_fn=get_player_prev5_fn,
+    )
 
     st.caption(t("tc_footer_note"))
     render_reliability_expander(gp, is_team=True)

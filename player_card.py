@@ -383,9 +383,7 @@ def render_reliability_expander(gp, is_team=True):
         st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False})
 
 
-@st.cache_data(max_entries=8, ttl=600, show_spinner=False)
-def _generate_player_pdf_bytes(payload_json):
-    d = json.loads(payload_json)
+def build_player_figure(d):
     lbl = d["labels"]
 
     fig = Figure(figsize=(11.0, 14.2), dpi=150, facecolor="#f4f1ea")
@@ -628,6 +626,12 @@ def _generate_player_pdf_bytes(payload_json):
 
     ax.text(50.0, 1.8, f"4Factors Net Points  ·  {lbl['pc_footer_note']}", color="#7f8c8d", fontsize=7.5, ha="center", va="center")
 
+    return fig
+
+
+@st.cache_data(max_entries=8, ttl=600, show_spinner=False)
+def _generate_player_pdf_bytes(payload_json):
+    fig = build_player_figure(json.loads(payload_json))
     buf = io.BytesIO()
     fig.savefig(buf, format="pdf", facecolor=fig.get_facecolor())
     fig.clf()
@@ -1199,3 +1203,259 @@ def render_player_card(
 
     st.caption(t("pc_footer_note", min_gp=min_gp_pool))
     render_reliability_expander(gp, is_team=False)
+def compute_player_payload(
+    sel_player,
+    sel_team,
+    league,
+    season,
+    df_league_classic,
+    df_league_net,
+    df_pool,
+    df_np_pool,
+    min_gp_pool,
+    max_gp_league,
+    team_logo,
+    lg_effic,
+    lg_orb_pct,
+    robust_match_fn,
+    prev5=None,
+):
+    p_col_c = next((c for c in df_league_classic.columns if c.upper() == "PLAYER"), "Player")
+    df_team_c = df_league_classic[df_league_classic["Team_Name"] == sel_team]
+    matches_c = df_team_c[df_team_c[p_col_c] == sel_player]
+    if matches_c.empty:
+        return None
+    row_c = matches_c.iloc[0]
+
+    gp = max(1, int(round(_safe_float(row_c.get("GP", 1), 1.0))))
+    mpg = _safe_float(row_c.get("MIN", 0))
+
+    f2m_g, f2a_g = _safe_float(row_c.get("F2M", 0)), _safe_float(row_c.get("F2A", 0))
+    f3m_g, f3a_g = _safe_float(row_c.get("F3M", 0)), _safe_float(row_c.get("F3A", 0))
+    ftm_g, fta_g = _safe_float(row_c.get("FTM", 0)), _safe_float(row_c.get("FTA", 0))
+
+    f2m_tot, f2a_tot = int(round(f2m_g * gp)), int(round(f2a_g * gp))
+    f3m_tot, f3a_tot = int(round(f3m_g * gp)), int(round(f3a_g * gp))
+    ftm_tot, fta_tot = int(round(ftm_g * gp)), int(round(fta_g * gp))
+
+    f2_pct = f2m_g / f2a_g if f2a_g > 0 else 0.0
+    f3_pct = f3m_g / f3a_g if f3a_g > 0 else 0.0
+    ft_pct = ftm_g / fta_g if fta_g > 0 else 0.0
+
+    min_att_23 = min(10, max(3, max_gp_league * 2))
+    min_att_ft = min(10, max(2, max_gp_league))
+
+    def _qual_series(att_col, pct_col, min_att):
+        sub = df_pool[df_pool[att_col] * df_pool["GP"] >= min_att][pct_col]
+        if sub.dropna().empty:
+            sub = df_pool[df_pool[att_col] * df_pool["GP"] >= 1][pct_col]
+        return sub
+
+    s_2p = _qual_series("F2A", "2P%", min_att_23)
+    s_3p = _qual_series("F3A", "3P%", min_att_23)
+    s_ft = _qual_series("FTA", "FT%", min_att_ft)
+
+    pctl_2p_eff = _compute_percentile(s_2p, f2_pct) if f2a_tot >= 1 else None
+    pctl_2p_vol = _compute_percentile(df_pool["F2A"], f2a_g)
+    pctl_3p_eff = _compute_percentile(s_3p, f3_pct) if f3a_tot >= 1 else None
+    pctl_3p_vol = _compute_percentile(df_pool["F3A"], f3a_g)
+    pctl_ft_eff = _compute_percentile(s_ft, ft_pct) if fta_tot >= 1 else None
+    pctl_ft_vol = _compute_percentile(df_pool["FTA"], fta_g)
+
+    def _st(series, pk, p_now, higher=True):
+        if not prev5 or pk not in prev5 or pd.isna(prev5[pk]):
+            return "", 0, None
+        p_prev = _compute_percentile(series, prev5[pk], higher_is_better=higher)
+        return _trend_arrow(p_now, p_prev)
+
+    zone_defs = [
+        ("Rim", t("zone_rim"), "RIM FGM", "RIM FGA", 1.0),
+        ("Paint", t("zone_paint"), "PAINT FGM", "PAINT FGA", 1.0),
+        ("Mid-Range", t("zone_mr"), "MR FGM", "MR FGA", 1.0),
+        ("Corner 3", t("zone_cor3"), "COR3 FGM", "COR3 FGA", 1.5),
+        ("Above Break 3", t("zone_atb3"), "ATB3 FGM", "ATB3 FGA", 1.5),
+    ]
+
+    total_zone_fga = sum(_safe_float(row_c.get(a_col, 0)) for _, _, _, a_col, _ in zone_defs)
+    zone_stats = {}
+    min_z_att = min(5, max(2, max_gp_league))
+
+    for z_key, z_label, m_col, a_col, efg_mult in zone_defs:
+        zm_g = _safe_float(row_c.get(m_col, 0))
+        za_g = _safe_float(row_c.get(a_col, 0))
+        zm_tot = int(round(zm_g * gp))
+        za_tot = int(round(za_g * gp))
+        z_fg_pct = zm_g / za_g if za_g > 0 else 0.0
+        z_efg = z_fg_pct * efg_mult
+        z_share = za_g / total_zone_fga if total_zone_fga > 0 else 0.0
+
+        pool_m_tot = (pd.to_numeric(df_pool.get(m_col, 0), errors="coerce").fillna(0) * df_pool["GP"]).sum()
+        pool_a_tot = (pd.to_numeric(df_pool.get(a_col, 0), errors="coerce").fillna(0) * df_pool["GP"]).sum()
+        lg_z_efg = (pool_m_tot * efg_mult / pool_a_tot) if pool_a_tot > 0 else (0.50 if efg_mult == 1.0 else 0.52)
+
+        df_z_qual = df_pool[(pd.to_numeric(df_pool.get(a_col, 0), errors="coerce").fillna(0) * df_pool["GP"]) >= min_z_att]
+        if df_z_qual.empty:
+            df_z_qual = df_pool[(pd.to_numeric(df_pool.get(a_col, 0), errors="coerce").fillna(0) * df_pool["GP"]) >= 1]
+        if not df_z_qual.empty and za_tot > 0:
+            z_series = (df_z_qual[m_col] * efg_mult) / df_z_qual[a_col]
+            z_pctl = _compute_percentile(z_series, z_efg)
+        else:
+            z_pctl = None
+
+        zone_stats[z_key] = {
+            "label": z_label, "fgm": zm_tot, "fga": za_tot, "fg_pct": z_fg_pct,
+            "efg": z_efg, "lg_efg": lg_z_efg, "share": z_share, "pctl": z_pctl,
+            "fill": _zone_fill_color(z_efg, lg_z_efg, za_tot),
+            "bar": _zone_bar_color(z_efg, lg_z_efg, za_tot),
+        }
+
+    row_np = None
+    if df_league_net is not None and not df_league_net.empty:
+        p_col_n = next((c for c in df_league_net.columns if c.upper() == "PLAYER"), "Player")
+        df_np_team = df_league_net[df_league_net["Team_Name"] == sel_team]
+        matches_np = df_np_team[df_np_team[p_col_n].apply(lambda x: robust_match_fn(x, sel_player))]
+        if matches_np.empty:
+            matches_np = df_league_net[df_league_net[p_col_n].apply(lambda x: robust_match_fn(x, sel_player))]
+        if not matches_np.empty:
+            row_np = matches_np.iloc[0]
+
+    p_pts = _compute_percentile(df_pool["PTS"], row_c.get("PTS", 0))
+    p_efg = _compute_percentile(df_pool["eFG%"], row_c.get("eFG%", 0))
+    p_usg = _compute_percentile(df_pool["USG%"], row_c.get("USG%", 0))
+    p_ftr = _compute_percentile(df_pool["FTR"], row_c.get("FTR", 0))
+    p_tov = _compute_percentile(df_pool["TO%"], row_c.get("TO%", 0), higher_is_better=False)
+    p_orb = _compute_percentile(df_pool["OR%"], row_c.get("OR%", 0))
+    p_drb = _compute_percentile(df_pool["DR%"], row_c.get("DR%", 0)) if "DR%" in df_pool.columns else 50
+    p_np_tot = _compute_percentile(df_np_pool["Total_NP"], row_np.get("Total_NP", 0)) if (row_np is not None and "Total_NP" in df_np_pool.columns) else 50
+
+    tags = []
+    if pctl_3p_eff is not None and pctl_3p_vol >= 75 and pctl_3p_eff >= 65:
+        tags.append(t("pc_tag_3p"))
+    if zone_stats["Rim"]["pctl"] is not None and zone_stats["Rim"]["share"] >= 0.30 and zone_stats["Rim"]["pctl"] >= 70:
+        tags.append(t("pc_tag_rim"))
+    if p_efg >= 80: tags.append(t("pc_tag_eff"))
+    if p_usg >= 80: tags.append(t("pc_tag_usg"))
+    if p_ftr >= 80: tags.append(t("pc_tag_foul"))
+    if p_orb >= 80 or p_drb >= 80: tags.append(t("pc_tag_reb"))
+    if p_tov >= 80 and p_usg >= 50: tags.append(t("pc_tag_ball"))
+    if row_np is not None and p_np_tot >= 80: tags.append(t("pc_tag_np"))
+    if not tags: tags.append(t("pc_tag_balanced"))
+    tags = tags[:4]
+
+    splits_raw = [
+        ("2P", f2_pct, f2a_g, f2m_tot, f2a_tot, pctl_2p_eff, pctl_2p_vol, s_2p, "2P%", df_pool["F2A"], "F2A"),
+        ("3P", f3_pct, f3a_g, f3m_tot, f3a_tot, pctl_3p_eff, pctl_3p_vol, s_3p, "3P%", df_pool["F3A"], "F3A"),
+        ("FT", ft_pct, fta_g, ftm_tot, fta_tot, pctl_ft_eff, pctl_ft_vol, s_ft, "FT%", df_pool["FTA"], "FTA"),
+    ]
+    pdf_splits = []
+    for s_lbl, s_pct, s_att_g, s_m, s_a, p_eff, p_vol, ser_e, pk_e, ser_v, pk_v in splits_raw:
+        tr_e, _, _ = _st(ser_e, pk_e, p_eff)
+        tr_v, _, _ = _st(ser_v, pk_v, p_vol)
+        pdf_splits.append({
+            "lbl": s_lbl, "pct": s_pct, "att_g": s_att_g, "m": s_m, "a": s_a,
+            "p_eff": p_eff, "p_vol": p_vol, "tr_eff": tr_e, "tr_vol": tr_v,
+        })
+
+    radar_labels = [
+        t("pc_ax_pts"), t("pc_ax_efg"), t("pc_ax_usg"), t("pc_ax_3pa"),
+        t("pc_ax_ftr"), t("pc_ax_tov"), t("pc_ax_orb"), t("pc_ax_drb"),
+    ]
+    radar_pctls = [p_pts, p_efg, p_usg, pctl_3p_vol, p_ftr, p_tov, p_orb, p_drb]
+
+    pdf_np_data = None
+    if row_np is not None:
+        np_upper = {str(k).upper(): _safe_float(v) for k, v in row_np.items()}
+        tot_np = np_upper.get("TOTAL_NP", 0.0)
+        off_np = np_upper.get("OFF_NP", 0.0)
+        def_np = np_upper.get("DEF_NP", 0.0)
+        p_off_np = _compute_percentile(df_np_pool["Off_NP"], off_np) if "Off_NP" in df_np_pool.columns else 50
+        p_def_np = _compute_percentile(df_np_pool["Def_NP"], def_np) if "Def_NP" in df_np_pool.columns else 50
+        tr_tot, _, _ = _st(df_np_pool.get("Total_NP"), "TOTAL_NP", p_np_tot) if "Total_NP" in df_np_pool.columns else ("", 0, None)
+        tr_off, _, _ = _st(df_np_pool.get("Off_NP"), "OFF_NP", p_off_np) if "Off_NP" in df_np_pool.columns else ("", 0, None)
+        tr_def, _, _ = _st(df_np_pool.get("Def_NP"), "DEF_NP", p_def_np) if "Def_NP" in df_np_pool.columns else ("", 0, None)
+
+        np_factors = [
+            (t("factor_Shooting"), np_upper.get("NET_SHOOTING", 0.0), "Net_Shooting", "NET_SHOOTING"),
+            (t("factor_Turnovers"), np_upper.get("NET_TOV", 0.0), "Net_TOV", "NET_TOV"),
+            (t("factor_Rebounding"), np_upper.get("NET_ORB", 0.0), "Net_ORB", "NET_ORB"),
+            (t("factor_Free Throws"), np_upper.get("NET_FT", 0.0), "Net_FT", "NET_FT"),
+        ]
+        pdf_np_factors = []
+        for f_lbl, f_val, f_col, f_pk in np_factors:
+            f_pctl = _compute_percentile(df_np_pool[f_col], f_val) if f_col in df_np_pool.columns else 50
+            tr_f, _, _ = _st(df_np_pool[f_col], f_pk, f_pctl) if f_col in df_np_pool.columns else ("", 0, None)
+            pdf_np_factors.append((f_lbl, f_val, f_pctl, tr_f))
+
+        tot_shot = np_upper.get("OFF_2P", 0.0) + np_upper.get("OFF_3P", 0.0)
+        finishing_sum = 0.0
+        for _, _, m_col, a_col, _ in zone_defs:
+            zm = _safe_float(row_c.get(m_col, 0)) * gp
+            za = _safe_float(row_c.get(a_col, 0)) * gp
+            pts_v = 3.0 if ("3" in m_col) else 2.0
+            z_net = (zm * pts_v) - (zm * lg_effic) - ((za - zm) * (1.0 - lg_orb_pct) * lg_effic)
+            finishing_sum += (z_net * 0.60) / gp
+        pdf_np_data = {
+            "tot_np": tot_np, "p_np_tot": p_np_tot, "tr_tot": tr_tot,
+            "off_np": off_np, "p_off_np": p_off_np, "tr_off": tr_off,
+            "def_np": def_np, "p_def_np": p_def_np, "tr_def": tr_def,
+            "factors": pdf_np_factors,
+            "finishing": finishing_sum,
+            "spacing": tot_shot - finishing_sum,
+        }
+
+    adv_defs = [
+        ("PTS", f"{_safe_float(row_c.get('PTS', 0)):.1f}", p_pts, "PTS", True),
+        ("TS%", f"{_safe_float(row_c.get('TS%', 0)):.1%}", _compute_percentile(df_pool["TS%"], row_c.get("TS%", 0)), "TS%", True),
+        ("eFG%", f"{_safe_float(row_c.get('eFG%', 0)):.1%}", p_efg, "eFG%", True),
+        ("USG%", f"{_safe_float(row_c.get('USG%', 0)):.1%}", p_usg, "USG%", True),
+        ("TO%", f"{_safe_float(row_c.get('TO%', 0)):.1%}", p_tov, "TO%", False),
+        ("OR%", f"{_safe_float(row_c.get('OR%', 0)):.1%}", p_orb, "OR%", True),
+        ("DR%", f"{_safe_float(row_c.get('DR%', 0)):.1%}", p_drb, "DR%", True),
+        ("FTR", f"{_safe_float(row_c.get('FTR', 0)):.3f}", p_ftr, "FTR", True),
+        ("AST/TO", f"{_safe_float(row_c.get('AST/TO', 0)):.2f}", _compute_percentile(df_pool["AST/TO"], row_c.get("AST/TO", 0)), "AST/TO", True),
+        ("Pts/Play", f"{_safe_float(row_c.get('Pts/Play', 0)):.2f}", _compute_percentile(df_pool["Pts/Play"], row_c.get("Pts/Play", 0)), "Pts/Play", True),
+        (col_label("Fast_Break"), f"{_safe_float(row_c.get('Fast_Break', 0)):.1f}", _compute_percentile(df_pool["Fast_Break"], row_c.get("Fast_Break", 0)), "Fast_Break", True),
+        (col_label("2nd_Chance"), f"{_safe_float(row_c.get('2nd_Chance', 0)):.1f}", _compute_percentile(df_pool["2nd_Chance"], row_c.get("2nd_Chance", 0)), "2nd_Chance", True),
+        (col_label("Pts_off_TO"), f"{_safe_float(row_c.get('Pts_off_TO', 0)):.1f}", _compute_percentile(df_pool["Pts_off_TO"], row_c.get("Pts_off_TO", 0)), "Pts_off_TO", True),
+    ]
+    pdf_adv_metrics = []
+    for m_lbl, m_val, m_pctl, pk, is_hi in adv_defs:
+        tr_m, _, _ = _st(df_pool[pk], pk, m_pctl, higher=is_hi) if pk in df_pool.columns else ("", 0, None)
+        pdf_adv_metrics.append({"lbl": m_lbl, "val": m_val, "pctl": m_pctl, "tr": tr_m})
+
+    pdf_zone_list = [
+        {
+            "key": z_key, "label": zone_stats[z_key]["label"],
+            "fgm": zone_stats[z_key]["fgm"], "fga": zone_stats[z_key]["fga"],
+            "efg": zone_stats[z_key]["efg"], "share": zone_stats[z_key]["share"],
+            "pctl": zone_stats[z_key]["pctl"], "bar": zone_stats[z_key]["bar"],
+            "fill_rgba": zone_stats[z_key]["fill"],
+        }
+        for z_key, _, _, _, _ in zone_defs
+    ]
+    for pz in pdf_zone_list:
+        nums = [float(x) for x in re.findall(r"[\d.]+", pz["fill_rgba"])]
+        pz["fill_rgba"] = [nums[0] / 255.0, nums[1] / 255.0, nums[2] / 255.0, nums[3]] if len(nums) == 4 else [0.85, 0.85, 0.85, 0.5]
+
+    return {
+        "league": league, "season": season, "player": sel_player, "team": sel_team,
+        "gp": gp, "mpg": mpg, "pts_g": _safe_float(row_c.get("PTS", 0)),
+        "tags": tags, "team_logo": team_logo, "zone_list": pdf_zone_list,
+        "splits_data": pdf_splits, "radar_labels": radar_labels, "radar_pctls": radar_pctls,
+        "np_data": pdf_np_data, "adv_metrics": pdf_adv_metrics,
+        "labels": {
+            "pc_badge": t("pc_badge"), "pc_games": t("pc_games"), "pc_mpg": t("pc_mpg"),
+            "pc_where_shoots": t("pc_where_shoots"), "pc_court_sub": t("pc_court_sub"),
+            "pc_zone": t("pc_zone"), "pc_share_shots": t("pc_share_shots"), "pc_efg_rank": t("pc_efg_rank"),
+            "pc_shooting_splits": t("pc_shooting_splits"), "pc_att_game": t("pc_att_game"),
+            "pc_efficiency": t("pc_efficiency"), "pc_volume": t("pc_volume"),
+            "pc_radar_title": t("pc_radar_title"), "pc_radar_sub": t("pc_radar_sub"),
+            "pc_np_title": t("pc_np_title"), "pc_no_np_data": t("pc_no_np_data"),
+            "pc_adv_sit_title": t("pc_adv_sit_title"),
+            "pc_finishing": t("pc_finishing"), "pc_spacing": t("pc_spacing"),
+            "pc_footer_note": t("pc_footer_note", min_gp=min_gp_pool),
+            "off_np_lbl": col_label("Off_NP"), "def_np_lbl": col_label("Def_NP"),
+            "zone_rim": t("zone_rim"), "zone_paint": t("zone_paint"), "zone_mr": t("zone_mr"),
+            "zone_cor3": t("zone_cor3"), "zone_atb3": t("zone_atb3"),
+        },
+    }

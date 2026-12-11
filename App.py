@@ -3600,6 +3600,7 @@ elif mode == "team_card":
         lg_effic=lg_effic,
         lg_orb_pct=lg_orb_pct,
         team_def_zones=def_zones_map,
+        get_player_prev5_fn=get_player_prev5_stats,
     )
 # --- 5. MODE: GAMES BOXSCORES (Single Game) ---
 else:
