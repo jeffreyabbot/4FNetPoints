@@ -1524,3 +1524,234 @@ for _lang_code, _entries in TEAM_CARD_TRANSLATIONS.items():
 
 for _lang_code, _entries in TREND_AND_RELIABILITY_TRANSLATIONS.items():
     TRANSLATIONS[_lang_code].update(_entries)
+    HOME_V2_TRANSLATIONS = {
+    "CA": {
+        "home_kpi_teams": "Equips a la lliga",
+        "home_kpi_games": "Partits indexats",
+        "home_kpi_effic": "Eficiència mitjana",
+        "home_kpi_orb": "Rebot Ofensiu (RO%)",
+        "home_quick_title": "Què vols analitzar?",
+        "home_new_badge": "NOU",
+
+        "home_c1_title": "Fitxa de Jugador",
+        "home_c1_desc": "Pista FIBA per zones, radar de percentils P0–P99, tir 2P/3P/TL, Net Points, fletxes ▲/▼ dels últims 5 partits i exportació PDF d'1 pàgina.",
+        "home_c1_btn": "Obrir Fitxa de Jugador →",
+
+        "home_c2_title": "Fitxa d'Equip",
+        "home_c2_desc": "Radiografia completa d'atac i defensa (Off/Def/Net Rtg, Ritme), mapa de zones de tir, Top 5 jugadors clau i PDF d'1 pàgina.",
+        "home_c2_btn": "Obrir Fitxa d'Equip →",
+
+        "home_c3_title": "Classificació de la Lliga",
+        "home_c3_desc": "Rànquings ordenables d'equips i Top 100 jugadors amb escuts i mapes de calor. Clica qualsevol fila per obrir la seva fitxa.",
+        "home_c3_btn": "Veure Classificació →",
+
+        "home_c4_title": "Agregats de Temporada",
+        "home_c4_desc": "Compara un equip contra la mitjana de la lliga o un rival concret, amb filtre de nivell de rivals (Top 5, Zona Mitjana o 5 Últims).",
+        "home_c4_btn": "Comparar Temporada →",
+
+        "home_c5_title": "Enfrontaments (H2H) i Partits",
+        "home_c5_desc": "Analitza els duels directes acumulats entre dos equips (H2H) o entra al detall jornada a jornada de qualsevol partit disputat.",
+        "home_c5_btn_h2h": "Cara a Cara (H2H) →",
+        "home_c5_btn_box": "Boxscores →",
+
+        "home_c6_title": "Rendiment per Partit",
+        "home_c6_desc": "Segueix l'evolució jornada a jornada filtrant victòries/derrotes, pista local/visitant, rivals concrets i ratxes individuals.",
+        "home_c6_btn": "Seguir Evolució →",
+
+        "home_guide_title": "Guia Ràpida dels Models i les Fitxes",
+        "home_g1_title": "4-Factors Net Points",
+        "home_g1_body": "Tradueix els 4 Factors (Tir, Pèrdues, Rebot i Tirs Lliures) a **punts reals guanyats o perduts** respecte a la mitjana de la lliga (`0.00`). Positiu (`+`) suma valor; negatiu (`-`) en resta.",
+        "home_g2_title": "4-Factors Clàssic + Situacionals",
+        "home_g2_body": "Percentatges tradicionals (`eFG%`, `TO%`, `ORB%`, `DR%`, `FTR`) i anotació situacional (**Contraatac, 2a Oportunitat i Pts post-Pèrdua**) normalitzada **Per 100 Possessions**.",
+        "home_g3_title": "Com llegir les Fitxes (`P0–P99` i `▲/▼`)",
+        "home_g3_body": "Les pastilles **Verd (`P80+`) / Groc (`P40–59`) / Vermell (`P0–19`)** situen el jugador o equip dins la lliga (`—` si `0/0` intents). Les fletxes **`▲`/`▼`** avisen si el percentil ha variat **≥ 12 punts** als últims 5 partits.",
+
+        "home_tab_adv": "Mètriques Clàssiques i Avançades",
+        "home_tab_sit": "Situacionals i Zones de Tir",
+
+        "gl_div_title": "Divisor de Jugador (Scouting vs Valor Temporada)",
+        "gl_div_desc": "'Scouting (PJ del Jugador)' calcula la mitjana només en els partits que ha jugat. 'Valor Temporada (PJ d'Equip)' divideix pels partits totals de l'equip per reflectir l'aportació global incloent absències.",
+        "gl_pctl_title": "Percentils (P0–P99), Tendència (▲/▼) i Fiabilitat",
+        "gl_pctl_desc": "Els percentils ordenen de 0 a 99 dins la lliga (en pèrdues i mètriques defensives permeses s'inverteix perquè menys = millor). A sota de cada Fitxa trobaràs el gràfic de fiabilitat estadística segons les jornades jugades.",
+
+        "gl_efg_title": "eFG% i TS% (Eficiència de Tir)",
+        "gl_efg_desc": "eFG% = (FGM + 0.5×3PM) / FGA (valora els triples un 50% més). TS% = PTS / (2×(FGA + 0.44×FTA)) mesura l'eficiència global incloent els tirs lliures.",
+        "gl_to_ftr_title": "TO% i FTR (Pèrdues i Tirs Lliures)",
+        "gl_to_ftr_desc": "TO% = TOV / (FGA + 0.44×FTA + TOV) indica el % de possessions perdudes. FTR = FTM / FGA mesura els tirs lliures anotats per cada tir de camp intentat.",
+        "gl_reb_pct_title": "ORB%, OR% i DR% (Rebot)",
+        "gl_reb_pct_desc": "Percentatge de rebots disponibles capturats mentre s'està en pista (tant ofensius com defensius). En equips, el rebot defensiu equival a 100% - Opp ORB%.",
+        "gl_rtg_usg_title": "USG%, Off/Def/Net Rtg i Ritme (Pace)",
+        "gl_rtg_usg_desc": "USG% estima el % de jugades finalitzades pel jugador en pista. Off/Def Rtg són punts anotats/rebuts per 100 possessions, i Pace són les possessions mitjanes per partit.",
+
+        "gl_zones_title": "Zones de Tir i Atribució (Finalització vs Espaiament)",
+        "gl_zones_desc": "El mapa divideix la pista FIBA en 5 zones (Aro, Pintura, Mitja Distància, Triple Cantonada i Triple Frontal/45°) acolorides per eFG% vs mitjana de lliga. Al Radar, 'Finalització' és el 60% de crèdit del tirador i 'Espaiament/Creació' el 40% restant d'assistències i presència en pista.",
+    },
+
+    "ES": {
+        "home_kpi_teams": "Equipos en la liga",
+        "home_kpi_games": "Partidos indexados",
+        "home_kpi_effic": "Eficiencia media",
+        "home_kpi_orb": "Rebote Ofensivo (RO%)",
+        "home_quick_title": "¿Qué quieres analizar?",
+        "home_new_badge": "NUEVO",
+
+        "home_c1_title": "Ficha de Jugador",
+        "home_c1_desc": "Pista FIBA por zonas, radar de percentiles P0–P99, tiro 2P/3P/TL, Net Points, flechas ▲/▼ de los últimos 5 partidos y PDF de 1 página.",
+        "home_c1_btn": "Abrir Ficha de Jugador →",
+
+        "home_c2_title": "Ficha de Equipo",
+        "home_c2_desc": "Radiografía completa de ataque y defensa (Off/Def/Net Rtg, Ritmo), mapa de zonas de tiro, Top 5 jugadores clave y PDF de 1 página.",
+        "home_c2_btn": "Abrir Ficha de Equipo →",
+
+        "home_c3_title": "Clasificación de la Liga",
+        "home_c3_desc": "Rankings ordenables de equipos y Top 100 jugadores con escudos y mapas de calor. Haz clic en cualquier fila para abrir su ficha.",
+        "home_c3_btn": "Ver Clasificación →",
+
+        "home_c4_title": "Agregados de Temporada",
+        "home_c4_desc": "Compara un equipo contra la media de la liga o un rival concreto, filtrando por nivel de rivales (Top 5, Zona Media o 5 Últimos).",
+        "home_c4_btn": "Comparar Temporada →",
+
+        "home_c5_title": "Cara a Cara (H2H) y Partidos",
+        "home_c5_desc": "Analiza los duelos directos acumulados entre dos equipos (H2H) o entra al detalle jornada a jornada de cualquier partido.",
+        "home_c5_btn_h2h": "Cara a Cara (H2H) →",
+        "home_c5_btn_box": "Boxscores →",
+
+        "home_c6_title": "Rendimiento por Partido",
+        "home_c6_desc": "Sigue la evolución jornada a jornada filtrando victorias/derrotas, pista local/visitante, rivales concretos y rachas individuales.",
+        "home_c6_btn": "Seguir Evolución →",
+
+        "home_guide_title": "Guía Rápida de Modelos y Fichas",
+        "home_g1_title": "4-Factors Net Points",
+        "home_g1_body": "Traduce los 4 Factores (Tiro, Pérdidas, Rebote y Tiros Libres) a **puntos reales ganados o perdidos** respecto a la media de la liga (`0.00`). Positivo (`+`) suma; negativo (`-`) resta.",
+        "home_g2_title": "4-Factors Clásico + Situacionales",
+        "home_g2_body": "Porcentajes tradicionales (`eFG%`, `TO%`, `ORB%`, `DR%`, `FTR`) y anotación situacional (**Contraataque, 2ª Oportunidad y Pts tras Pérdida**) normalizada **Por 100 Posesiones**.",
+        "home_g3_title": "Cómo leer las Fichas (`P0–P99` y `▲/▼`)",
+        "home_g3_body": "Las pastillas **Verde (`P80+`) / Amarillo (`P40–59`) / Rojo (`P0–19`)** ubican al jugador o equipo en la liga (`—` si `0/0` intentos). Las flechas **`▲`/`▼`** avisan si el percentil varió **≥ 12 puntos** en los últimos 5 partidos.",
+
+        "home_tab_adv": "Métricas Clásicas y Avanzadas",
+        "home_tab_sit": "Situacionales y Zonas de Tiro",
+
+        "gl_div_title": "Divisor de Jugador (Scouting vs Valor Temporada)",
+        "gl_div_desc": "'Scouting (PJ del Jugador)' calcula la media solo en los partidos jugados por él. 'Valor Temporada (PJ de Equipo)' divide entre los partidos totales del equipo para reflejar el peso real incluyendo ausencias.",
+        "gl_pctl_title": "Percentiles (P0–P99), Tendencia (▲/▼) y Fiabilidad",
+        "gl_pctl_desc": "Los percentiles ordenan de 0 a 99 dentro de la liga (en pérdidas y métricas defensivas permitidas se invierte para que menos = mejor). Al pie de cada Ficha tienes la guía de fiabilidad estadística según las jornadas jugadas.",
+
+        "gl_efg_title": "eFG% y TS% (Eficiencia de Tiro)",
+        "gl_efg_desc": "eFG% = (FGM + 0.5×3PM) / FGA (valora los triples un 50% más). TS% = PTS / (2×(FGA + 0.44×FTA)) mide la eficiencia global incluyendo los tiros libres.",
+        "gl_to_ftr_title": "TO% y FTR (Pérdidas y Tiros Libres)",
+        "gl_to_ftr_desc": "TO% = TOV / (FGA + 0.44×FTA + TOV) indica el % de posesiones perdidas. FTR = FTM / FGA mide los tiros libres anotados por cada tiro de campo intentado.",
+        "gl_reb_pct_title": "ORB%, OR% y DR% (Rebote)",
+        "gl_reb_pct_desc": "Porcentaje de rebotes disponibles capturados mientras se está en pista (ofensivos y defensivos). En equipos, el rebote defensivo equivale a 100% - Opp ORB%.",
+        "gl_rtg_usg_title": "USG%, Off/Def/Net Rtg y Ritmo (Pace)",
+        "gl_rtg_usg_desc": "USG% estima el % de jugadas finalizadas por el jugador en pista. Off/Def Rtg son puntos anotados/recibidos por 100 posesiones, y Pace las posesiones medias por partido.",
+
+        "gl_zones_title": "Zonas de Tiro y Atribución (Finalización vs Espaciado)",
+        "gl_zones_desc": "El mapa divide la pista FIBA en 5 zonas (Aro, Pintura, Media Distancia, Triple Esquina y Triple Frontal/45°) coloreadas por eFG% frente a la media de liga. En el Radar, 'Finalización' es el 60% del crédito del tirador y 'Espaciado/Creación' el 40% restante de asistencias y presencia en pista.",
+    },
+
+    "EN": {
+        "home_kpi_teams": "Teams in League",
+        "home_kpi_games": "Indexed Games",
+        "home_kpi_effic": "League Efficiency",
+        "home_kpi_orb": "Off. Rebound % (OR%)",
+        "home_quick_title": "What would you like to explore?",
+        "home_new_badge": "NEW",
+
+        "home_c1_title": "Player Card",
+        "home_c1_desc": "FIBA zone shot chart, P0–P99 percentile radar, 2P/3P/FT splits, Net Points, last-5-games ▲/▼ arrows, and 1-page PDF export.",
+        "home_c1_btn": "Open Player Card →",
+
+        "home_c2_title": "Team Card",
+        "home_c2_desc": "Complete offense & defense breakdown (Off/Def/Net Rtg, Pace), team shot zones, Top 5 key players, and 1-page PDF export.",
+        "home_c2_btn": "Open Team Card →",
+
+        "home_c3_title": "League Standings",
+        "home_c3_desc": "Sortable team standings & Top 100 player leaderboard with club crests and heatmaps. Click any row to jump straight to its card.",
+        "home_c3_btn": "View Standings →",
+
+        "home_c4_title": "Season Aggregates",
+        "home_c4_desc": "Compare a team against the league average or another team, with opponent win-quality filtering (Top 5, Middle, Bottom 5).",
+        "home_c4_btn": "Compare Season →",
+
+        "home_c5_title": "Head to Head & Boxscores",
+        "home_c5_desc": "Inspect cumulative head-to-head matchups between two rivals (H2H) or dive into any single-game boxscore.",
+        "home_c5_btn_h2h": "Head to Head →",
+        "home_c5_btn_box": "Boxscores →",
+
+        "home_c6_title": "Team Performance by Game",
+        "home_c6_desc": "Track round-by-round trends filtering by Win/Loss, Home/Away, specific opponents, and individual player game logs.",
+        "home_c6_btn": "Track Trends →",
+
+        "home_guide_title": "Quick Guide to Models & Scouting Cards",
+        "home_g1_title": "4-Factors Net Points",
+        "home_g1_body": "Converts the 4 Factors (Shooting, Turnovers, Rebounding, Free Throws) into **actual points gained or lost** vs league average (`0.00`). Positive (`+`) adds value; negative (`-`) costs points.",
+        "home_g2_title": "4-Factors Classic + Situational",
+        "home_g2_body": "Traditional percentages (`eFG%`, `TO%`, `ORB%`, `DR%`, `FTR`) plus situational scoring (**Fast Break, 2nd Chance, Pts off TO**) pace-adjusted **Per 100 Possessions**.",
+        "home_g3_title": "Reading Cards (`P0–P99` & `▲/▼`)",
+        "home_g3_body": "Badges **Green (`P80+`) / Amber (`P40–59`) / Red (`P0–19`)** rank performance across the league (`—` when `0/0` attempts). Arrows **`▲`/`▼`** flag **≥ 12 percentile shifts** over the last 5 games.",
+
+        "home_tab_adv": "Classic & Advanced Metrics",
+        "home_tab_sit": "Situational & Shot Zones",
+
+        "gl_div_title": "Player Stats Divisor (Scouting vs Season Value)",
+        "gl_div_desc": "'Scouting (Player GP)' averages over games the player actually played. 'Season Value (Team GP)' divides by total team games to reflect full-season contribution including missed games.",
+        "gl_pctl_title": "Percentiles (P0–P99), Trends (▲/▼) & Reliability",
+        "gl_pctl_desc": "Percentiles rank from 0 to 99 across the league (turnovers and opponent stats allowed are inverted so lower = higher rank). At the bottom of each Card, check the sample stabilization guide by games played.",
+
+        "gl_efg_title": "eFG% & TS% (Shooting Efficiency)",
+        "gl_efg_desc": "eFG% = (FGM + 0.5×3PM) / FGA (weights 3-pointers 50% higher). TS% = PTS / (2×(FGA + 0.44×FTA)) captures overall scoring efficiency including free throws.",
+        "gl_to_ftr_title": "TO% & FTR (Ball Security & Free Throws)",
+        "gl_to_ftr_desc": "TO% = TOV / (FGA + 0.44×FTA + TOV) measures share of possessions lost. FTR = FTM / FGA measures free throws made per field goal attempt.",
+        "gl_reb_pct_title": "ORB%, OR% & DR% (Rebounding)",
+        "gl_reb_pct_desc": "Share of available rebounds grabbed while on court (both offensive and defensive). For teams, defensive rebounding equals 100% - Opp ORB%.",
+        "gl_rtg_usg_title": "USG%, Off/Def/Net Rtg & Pace",
+        "gl_rtg_usg_desc": "USG% estimates the share of team plays finished by a player on court. Off/Def Rtg are points scored/allowed per 100 possessions, and Pace is possessions per game.",
+
+        "gl_zones_title": "Shot Zones & Attribution (Finishing vs Spacing)",
+        "gl_zones_desc": "The FIBA court splits shooting into 5 zones (Rim, Paint, Mid-Range, Corner 3, Above Break 3) coloured by eFG% vs league average. On the Radar, 'Finishing' represents the shooter's 60% credit and 'Spacing/Creation' the remaining 40% from assists and on-court gravity.",
+    },
+}
+
+for _lang_code, _entries in HOME_V2_TRANSLATIONS.items():
+    TRANSLATIONS[_lang_code].update(_entries)
+    TEAM_DEF_ZONES_TRANSLATIONS = {
+    "CA": {
+        "tc_zone_mode_off": "Atac (Tir propi)",
+        "tc_zone_mode_def": "Defensa (Permès al rival)",
+        "tc_where_shoots_def": "ON PERMET TIRAR · DEFENSA PER ZONES",
+        "tc_court_sub_def": "Color = eFG% permès vs mitjana lliga (Verd = bona defensa · Groc = mitjana · Vermell = feble)",
+        "tc_share_shots_def": "% tirs rivals (color = eFG% permès)",
+        "tc_efg_rank_def": "Opp eFG% · Tirs · Rànquing Def",
+        "tc_pdf_tag_off": "ZONES: ATAC",
+        "tc_pdf_tag_def": "ZONES: DEFENSA",
+        "tc_dl_pdf_off": "Descarregar Fitxa PDF (Atac)",
+        "tc_dl_pdf_def": "Descarregar Fitxa PDF (Defensa)",
+    },
+    "ES": {
+        "tc_zone_mode_off": "Ataque (Tiro propio)",
+        "tc_zone_mode_def": "Defensa (Permitido al rival)",
+        "tc_where_shoots_def": "DÓNDE PERMITE TIRAR · DEFENSA POR ZONAS",
+        "tc_court_sub_def": "Color = eFG% permitido vs media liga (Verde = buena defensa · Amarillo = media · Rojo = débil)",
+        "tc_share_shots_def": "% tiros rivales (color = eFG% permitido)",
+        "tc_efg_rank_def": "Opp eFG% · Tiros · Ranking Def",
+        "tc_pdf_tag_off": "ZONAS: ATAQUE",
+        "tc_pdf_tag_def": "ZONAS: DEFENSA",
+        "tc_dl_pdf_off": "Descargar Ficha PDF (Ataque)",
+        "tc_dl_pdf_def": "Descargar Ficha PDF (Defensa)",
+    },
+    "EN": {
+        "tc_zone_mode_off": "Offense (Team Shots)",
+        "tc_zone_mode_def": "Defense (Opp Allowed)",
+        "tc_where_shoots_def": "WHERE OPPONENTS SHOOT · DEFENSE ZONES",
+        "tc_court_sub_def": "Colour = Opp eFG% vs league avg (Green = strong D · Yellow = avg · Red = leaky D)",
+        "tc_share_shots_def": "Opp shot share (colour = Opp eFG%)",
+        "tc_efg_rank_def": "Opp eFG% · FGM/A · Def Rank",
+        "tc_pdf_tag_off": "ZONES: OFFENSE",
+        "tc_pdf_tag_def": "ZONES: DEFENSE",
+        "tc_dl_pdf_off": "Download PDF Card (Offense)",
+        "tc_dl_pdf_def": "Download PDF Card (Defense)",
+    },
+}
+
+for _lang_code, _entries in TEAM_DEF_ZONES_TRANSLATIONS.items():
+    TRANSLATIONS[_lang_code].update(_entries)

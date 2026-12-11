@@ -35,7 +35,7 @@ def _compute_percentile(series, val, higher_is_better=True):
 
 
 def _trend_arrow(p_now, p_prev, threshold=12):
-    if p_prev is None:
+    if p_now is None or p_prev is None:
         return "", 0, None
     diff = int(p_now) - int(p_prev)
     if diff >= threshold:
@@ -63,6 +63,8 @@ def _draw_pdf_trend(ax, x, y, trend, ms=4.6):
 
 
 def _pctl_color(pctl):
+    if pctl is None:
+        return "#95a5a6"
     if pctl >= 80:
         return "#2e8b57"
     if pctl >= 60:
@@ -73,6 +75,8 @@ def _pctl_color(pctl):
         return "#e67e22"
     return "#d9534f"
 
+def _pctl_txt(pctl):
+    return f"P{pctl}" if pctl is not None else "—"
 
 def _zone_fill_color(efg, lg_efg, fga):
     if fga <= 0:
@@ -513,7 +517,7 @@ def _generate_player_pdf_bytes(payload_json):
         ax.text(31.7, zy, f"{z['share']:.0%}", color="#555", fontsize=7.5, fontweight="bold", va="center")
         efg_t = f"{z['efg']:.0%}" if z["fga"] > 0 else "-"
         ax.text(43.0, zy, f"{efg_t}  {z['fgm']}/{z['fga']}", color="#1e2130", fontsize=7.5, fontweight="bold", va="center", ha="right")
-        _pill(46.4, zy, f"P{z['pctl']}", _pctl_color(z["pctl"]), fs=6.8, ha="right")
+        _pill(46.4, zy, _pctl_txt(z["pctl"]), _pctl_color(z["pctl"]), fs=6.8, ha="right")
 
     # Splits 2P / 3P / FT
     _card(2.5, 4.0, 46.2, 27.3, fc="#ffffff")
@@ -526,10 +530,10 @@ def _generate_player_pdf_bytes(payload_json):
         ax.text(9.5, sy, f"{sp['pct']:.0%}", color="#1e2130", fontsize=14.0, fontweight="bold", va="center")
         ax.text(17.5, sy, f"{sp['att_g']:.1f} {lbl['pc_att_game']} ({sp['m']}/{sp['a']})", color="#333", fontsize=8.5, fontweight="bold", va="center")
         ax.text(41.8, sy + 1.4, lbl["pc_efficiency"], color="#777", fontsize=6.8, va="center", ha="right")
-        _pill(45.5, sy + 1.4, f"P{sp['p_eff']}", _pctl_color(sp["p_eff"]), fs=6.8, ha="right")
+        _pill(45.5, sy + 1.4, _pctl_txt(sp["p_eff"]), _pctl_color(sp["p_eff"]), fs=6.8, ha="right")
         _draw_pdf_trend(ax, 46.5, sy + 1.4, sp.get("tr_eff", ""))
         ax.text(41.8, sy - 1.4, lbl["pc_volume"], color="#777", fontsize=6.8, va="center", ha="right")
-        _pill(45.5, sy - 1.4, f"P{sp['p_vol']}", _pctl_color(sp["p_vol"]), fs=6.8, ha="right")
+        _pill(45.5, sy - 1.4, _pctl_txt(sp["p_vol"]), _pctl_color(sp["p_vol"]), fs=6.8, ha="right")
         _draw_pdf_trend(ax, 46.5, sy - 1.4, sp.get("tr_vol", ""))
         if idx < 2:
             ax.plot([4.3, 46.8], [sy - 3.7, sy - 3.7], color="#ece7de", lw=0.8)
@@ -662,18 +666,15 @@ def render_player_card(
 
     c_sel1, c_sel2, c_sel3 = st.columns([2, 2, 1])
 
-    default_team = st.session_state.get("pc_team", teams_list[0] if teams_list else "")
-    if default_team not in teams_list and teams_list:
-        default_team = teams_list[0]
+    if "pending_pc_team" in st.session_state:
+        pt = st.session_state.pop("pending_pc_team")
+        if pt in teams_list:
+            st.session_state["pc_team_box"] = pt
+    if "pc_team_box" not in st.session_state or st.session_state["pc_team_box"] not in teams_list:
+        st.session_state["pc_team_box"] = teams_list[0] if teams_list else ""
 
     with c_sel1:
-        sel_team = st.selectbox(
-            t("pc_select_team"),
-            teams_list,
-            index=teams_list.index(default_team) if default_team in teams_list else 0,
-            key="pc_team_box",
-        )
-    st.session_state["pc_team"] = sel_team
+        sel_team = st.selectbox(t("pc_select_team"), teams_list, key="pc_team_box")
 
     p_col_c = next((c for c in df_league_classic.columns if c.upper() == "PLAYER"), "Player")
     df_team_c = df_league_classic[df_league_classic["Team_Name"] == sel_team].copy()
@@ -683,19 +684,19 @@ def render_player_card(
         st.warning(t("pc_no_data"))
         return
 
-    default_player = st.session_state.get("pc_player", players_in_team[0])
-    if default_player not in players_in_team:
-        matched_p = next((p for p in players_in_team if robust_match_fn(p, default_player)), players_in_team[0])
-        default_player = matched_p
+    if "pending_pc_player" in st.session_state:
+        pp = st.session_state.pop("pending_pc_player")
+        if pp in players_in_team:
+            st.session_state["pc_player_box"] = pp
+        else:
+            st.session_state["pc_player_box"] = next(
+                (p for p in players_in_team if robust_match_fn(p, pp)), players_in_team[0]
+            )
+    if "pc_player_box" not in st.session_state or st.session_state["pc_player_box"] not in players_in_team:
+        st.session_state["pc_player_box"] = players_in_team[0]
 
     with c_sel2:
-        sel_player = st.selectbox(
-            t("pc_select_player"),
-            players_in_team,
-            index=players_in_team.index(default_player) if default_player in players_in_team else 0,
-            key="pc_player_box",
-        )
-    st.session_state["pc_player"] = sel_player
+        sel_player = st.selectbox(t("pc_select_player"), players_in_team, key="pc_player_box")
 
     max_gp_league = int(pd.to_numeric(df_league_classic.get("GP", 1), errors="coerce").max() or 1)
     default_min_gp = min(5, max(1, max_gp_league // 3))
@@ -710,9 +711,20 @@ def render_player_card(
         )
 
     try:
-        st.query_params["view"] = "player_card"
-        st.query_params["team"] = sel_team
-        st.query_params["player"] = sel_player
+        if (
+            st.query_params.get("view") != "player_card"
+            or st.query_params.get("league") != league
+            or st.query_params.get("season") != season
+            or st.query_params.get("team") != sel_team
+            or st.query_params.get("player") != sel_player
+        ):
+            st.query_params.update({
+                "view": "player_card",
+                "league": league,
+                "season": season,
+                "team": sel_team,
+                "player": sel_player,
+            })
     except Exception:
         pass
 
@@ -757,12 +769,13 @@ def render_player_card(
     s_3p = _qual_series("F3A", "3P%", min_att_23)
     s_ft = _qual_series("FTA", "FT%", min_att_ft)
 
-    pctl_2p_eff = _compute_percentile(s_2p, f2_pct) if f2a_tot >= 1 else 50
+    pctl_2p_eff = _compute_percentile(s_2p, f2_pct) if f2a_tot >= 1 else None
     pctl_2p_vol = _compute_percentile(df_pool["F2A"], f2a_g)
-    pctl_3p_eff = _compute_percentile(s_3p, f3_pct) if f3a_tot >= 1 else 50
+    pctl_3p_eff = _compute_percentile(s_3p, f3_pct) if f3a_tot >= 1 else None
     pctl_3p_vol = _compute_percentile(df_pool["F3A"], f3a_g)
-    pctl_ft_eff = _compute_percentile(s_ft, ft_pct) if fta_tot >= 1 else 50
+    pctl_ft_eff = _compute_percentile(s_ft, ft_pct) if fta_tot >= 1 else None
     pctl_ft_vol = _compute_percentile(df_pool["FTA"], fta_g)
+
 
     def _split_trend(series, prev_key, p_now, higher=True):
         if not prev5 or prev_key not in prev5 or pd.isna(prev5[prev_key]):
@@ -803,7 +816,7 @@ def render_player_card(
             z_series = (df_z_qual[m_col] * efg_mult) / df_z_qual[a_col]
             z_pctl = _compute_percentile(z_series, z_efg)
         else:
-            z_pctl = 50
+         z_pctl = None
 
         zone_stats[z_key] = {
             "label": z_label,
@@ -848,10 +861,10 @@ def render_player_card(
     p_np_tot = _compute_percentile(df_np_pool["Total_NP"], row_np.get("Total_NP", 0)) if (row_np is not None and "Total_NP" in df_np_pool.columns) else 50
 
     tags = []
-    if pctl_3p_vol >= 75 and pctl_3p_eff >= 65:
-        tags.append(t("pc_tag_3p"))
-    if zone_stats["Rim"]["share"] >= 0.30 and zone_stats["Rim"]["pctl"] >= 70:
-        tags.append(t("pc_tag_rim"))
+    if pctl_3p_eff is not None and pctl_3p_vol >= 75 and pctl_3p_eff >= 65:
+     tags.append(t("pc_tag_3p"))
+    if zone_stats["Rim"]["pctl"] is not None and zone_stats["Rim"]["share"] >= 0.30 and zone_stats["Rim"]["pctl"] >= 70:
+     tags.append(t("pc_tag_rim"))
     if p_efg >= 80:
         tags.append(t("pc_tag_eff"))
     if p_usg >= 80:
@@ -926,7 +939,7 @@ def render_player_card(
                     </div>
                     <div style="text-align:right; font-weight:600; color:#1e2130;">
                         {efg_txt} <span style="color:#666; font-weight:400;">{z['fgm']}/{z['fga']}</span>
-                        <span style="display:inline-block; background:{p_bg}; color:white; font-weight:700; font-size:11px; padding:1px 6px; border-radius:4px; margin-left:4px;">P{z['pctl']}</span>
+                        <span style="display:inline-block; background:{p_bg}; color:white; font-weight:700; font-size:11px; padding:1px 6px; border-radius:4px; margin-left:4px;">{_pctl_txt(z['pctl'])}</span>
                     </div>
                 </div>
                 """
@@ -967,8 +980,8 @@ def render_player_card(
                         <span style="font-size:14px; font-weight:700; color:#1e2130;">{s_att_g:.1f} <span style="font-weight:400; color:#666; font-size:12px;">{t("pc_att_game")} ({s_m}/{s_a})</span></span>
                     </div>
                     <div style="display:flex; flex-direction:column; gap:3px; align-items:flex-end; font-size:11px;">
-                        <div><span style="color:#777; margin-right:5px;">{t("pc_efficiency")}</span><span style="background:{_pctl_color(p_eff)}; color:white; font-weight:700; padding:1px 7px; border-radius:4px;">P{p_eff}</span>{_trend_html(p_eff, tr_e, d_e, pv_e)}</div>
-                        <div><span style="color:#777; margin-right:5px;">{t("pc_volume")}</span><span style="background:{_pctl_color(p_vol)}; color:white; font-weight:700; padding:1px 7px; border-radius:4px;">P{p_vol}</span>{_trend_html(p_vol, tr_v, d_v, pv_v)}</div>
+                        <div><span style="color:#777; margin-right:5px;">{t("pc_efficiency")}</span><span style="background:{_pctl_color(p_eff)}; color:white; font-weight:700; padding:1px 7px; border-radius:4px;">{_pctl_txt(p_eff)}</span>{_trend_html(p_eff, tr_e, d_e, pv_e)}</div>
+                        <div><span style="color:#777; margin-right:5px;">{t("pc_volume")}</span><span style="background:{_pctl_color(p_vol)}; color:white; font-weight:700; padding:1px 7px; border-radius:4px;">{_pctl_txt(p_vol)}</span>{_trend_html(p_vol, tr_v, d_v, pv_v)}</div>
                     </div>
                 </div>
                 """

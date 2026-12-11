@@ -19,6 +19,7 @@ from player_card import (
     _trend_html,
     _draw_pdf_trend,
     _pctl_color,
+    _pctl_txt,
     _zone_fill_color,
     _zone_bar_color,
     _svg_arc_path,
@@ -80,10 +81,11 @@ def _build_team_radar(axes_labels, team_pctls):
     return fig
 
 
-@st.cache_data(max_entries=8, ttl=600, show_spinner=False)
+@st.cache_data(max_entries=10, ttl=600, show_spinner=False)
 def _generate_team_pdf_bytes(payload_json):
     d = json.loads(payload_json)
     lbl = d["labels"]
+    is_def = d.get("is_def_view", False)
 
     fig = Figure(figsize=(11.0, 15.5), dpi=150, facecolor="#f4f1ea")
     ax = fig.add_axes([0.0, 0.0, 1.0, 1.0])
@@ -110,6 +112,9 @@ def _generate_team_pdf_bytes(payload_json):
     _card(2.5, 87.2, 95.0, 10.6, fc="#faf8f5")
     _pill(4.2, 95.6, f"{d['league'].upper()} {d['season']}", "#e66c2c", fs=8.0, ha="left")
     ax.text(17.5, 95.6, lbl["tc_badge"], color="#7f8c8d", fontsize=8.0, fontweight="bold", va="center")
+    mode_bg = "#8e2430" if is_def else "#2b7a78"
+    _pill(31.0, 95.6, lbl["zone_mode_tag"], mode_bg, fs=7.5, ha="left")
+
     ax.text(
         4.2, 92.6, d["team"], color="white", fontsize=17, fontweight="bold", va="center",
         bbox=dict(boxstyle="square,pad=0.35", facecolor="#1e2130", edgecolor="none"),
@@ -135,10 +140,11 @@ def _generate_team_pdf_bytes(payload_json):
         except Exception:
             pass
 
-    # --- 2. FILA SUPERIOR ESQUERRA: PISTA FIBA + ZONES ---
+    # --- 2. FILA SUPERIOR ESQUERRA: PISTA FIBA + ZONES (ATAC O DEFENSA) ---
     _card(2.5, 41.2, 46.2, 44.5, fc="#ffffff")
-    ax.text(4.0, 84.1, lbl["tc_where_shoots"], color="#1e2130", fontsize=10.0, fontweight="bold", va="center")
-    ax.text(4.0, 82.6, lbl["pc_court_sub"], color="#7f8c8d", fontsize=6.8, va="center")
+    ax.text(4.0, 84.1, lbl["zone_title"], color="#1e2130", fontsize=9.6, fontweight="bold", va="center")
+    _pill(47.4, 84.1, lbl["zone_mode_tag"], mode_bg, fs=6.8, ha="right")
+    ax.text(4.0, 82.6, lbl["zone_sub"], color="#7f8c8d", fontsize=6.6, va="center")
 
     ax_c = fig.add_axes([0.042, 0.562, 0.425, 0.252])
     ax_c.set_xlim(-7.6, 7.6)
@@ -201,8 +207,8 @@ def _generate_team_pdf_bytes(payload_json):
 
     _card(3.7, 42.1, 43.8, 13.5, fc="#faf8f5", ec="#e6e0d4", lw=0.8)
     ax.text(4.5, 54.5, lbl["pc_zone"], color="#7f8c8d", fontsize=6.8, fontweight="bold", va="center")
-    ax.text(16.5, 54.5, lbl["pc_share_shots"], color="#7f8c8d", fontsize=6.8, fontweight="bold", va="center")
-    ax.text(46.5, 54.5, lbl["pc_efg_rank"], color="#7f8c8d", fontsize=6.8, fontweight="bold", va="center", ha="right")
+    ax.text(16.5, 54.5, lbl["zone_share_col"], color="#7f8c8d", fontsize=6.8, fontweight="bold", va="center")
+    ax.text(46.5, 54.5, lbl["zone_rank_col"], color="#7f8c8d", fontsize=6.8, fontweight="bold", va="center", ha="right")
     ax.plot([4.3, 46.8], [53.6, 53.6], color="#d9d2c5", lw=0.8)
 
     for idx, z in enumerate(d["zone_list"]):
@@ -215,7 +221,7 @@ def _generate_team_pdf_bytes(payload_json):
         ax.text(31.2, zy, f"{z['share']:.0%}", color="#555", fontsize=7.2, fontweight="bold", va="center")
         efg_t = f"{z['efg']:.0%}" if z["fga"] > 0 else "-"
         ax.text(43.0, zy, f"{efg_t}  {z['fgm']}/{z['fga']}", color="#1e2130", fontsize=7.2, fontweight="bold", va="center", ha="right")
-        _pill(46.4, zy, f"P{z['pctl']}", _pctl_color(z["pctl"]), fs=6.5, ha="right")
+        _pill(46.4, zy, _pctl_txt(z["pctl"]), _pctl_color(z["pctl"]), fs=6.5, ha="right")
 
     # --- 3. FILA SUPERIOR DRETA: RADAR + NET POINTS ---
     _card(51.3, 61.5, 46.2, 24.2, fc="#ffffff")
@@ -254,7 +260,6 @@ def _generate_team_pdf_bytes(payload_json):
         r_pos = 109 if abs(x_dir) > 0.9 else 107
         ax_r.text(ang, r_pos, r_lbl, ha=ha, va=va, fontsize=7.2, fontweight="bold", color="#1e2130", clip_on=False)
 
-    # Net Points
     _card(51.3, 41.2, 46.2, 19.0, fc="#ffffff")
     ax.text(52.8, 58.7, lbl["pc_np_title"], color="#1e2130", fontsize=10.0, fontweight="bold", va="center")
     npd = d["np_data"]
@@ -287,7 +292,7 @@ def _generate_team_pdf_bytes(payload_json):
     ax.text(53.3, 42.9, f"{lbl['tc_net_2p']}: {npd['net_2p']:+.2f}", color="#4a5568", fontsize=7.0, fontweight="bold", va="center")
     ax.text(95.4, 42.9, f"{lbl['tc_net_3p']}: {npd['net_3p']:+.2f}", color="#4a5568", fontsize=7.0, fontweight="bold", va="center", ha="right")
 
-    # --- 4. FILA MITJA: SPLITS 2P/3P/FT + MÈTRIQUES AVANÇADES ---
+    # --- 4. FILA MITJA ---
     _card(2.5, 16.2, 46.2, 23.6, fc="#ffffff")
     ax.text(4.0, 38.2, lbl["pc_shooting_splits"], color="#1e2130", fontsize=10.0, fontweight="bold", va="center")
     _card(3.7, 17.2, 43.8, 19.6, fc="#faf8f5", ec="#e6e0d4", lw=0.8)
@@ -298,10 +303,10 @@ def _generate_team_pdf_bytes(payload_json):
         ax.text(9.5, sy, f"{sp['pct']:.0%}", color="#1e2130", fontsize=13.5, fontweight="bold", va="center")
         ax.text(17.5, sy, f"{sp['att_g']:.1f} {lbl['pc_att_game']} ({sp['m']}/{sp['a']})", color="#333", fontsize=8.3, fontweight="bold", va="center")
         ax.text(41.8, sy + 1.2, lbl["pc_efficiency"], color="#777", fontsize=6.6, va="center", ha="right")
-        _pill(45.5, sy + 1.2, f"P{sp['p_eff']}", _pctl_color(sp["p_eff"]), fs=6.5, ha="right")
+        _pill(45.5, sy + 1.2, _pctl_txt(sp["p_eff"]), _pctl_color(sp["p_eff"]), fs=6.5, ha="right")
         _draw_pdf_trend(ax, 46.5, sy + 1.2, sp.get("tr_eff", ""), ms=4.0)
         ax.text(41.8, sy - 1.2, lbl["pc_volume"], color="#777", fontsize=6.6, va="center", ha="right")
-        _pill(45.5, sy - 1.2, f"P{sp['p_vol']}", _pctl_color(sp["p_vol"]), fs=6.5, ha="right")
+        _pill(45.5, sy - 1.2, _pctl_txt(sp["p_vol"]), _pctl_color(sp["p_vol"]), fs=6.5, ha="right")
         _draw_pdf_trend(ax, 46.5, sy - 1.2, sp.get("tr_vol", ""), ms=4.0)
         if idx < 2:
             ax.plot([4.3, 46.8], [sy - 3.1, sy - 3.1], color="#ece7de", lw=0.8)
@@ -360,6 +365,7 @@ def render_team_card(
     lg_effic,
     lg_orb_pct,
     get_team_prev5_fn=None,
+    team_def_zones=None,
 ):
     if df_teams_summary is None or df_teams_summary.empty or not teams_list:
         st.warning(t("tc_no_data"))
@@ -379,21 +385,28 @@ def render_team_card(
 
     st.caption(t("tc_click_hint"))
 
-    default_team = st.session_state.get("tc_team", teams_list[0])
-    if default_team not in teams_list:
-        default_team = teams_list[0]
+    if "pending_tc_team" in st.session_state:
+        pt = st.session_state.pop("pending_tc_team")
+        if pt in teams_list:
+            st.session_state["tc_team_box"] = pt
+    if "tc_team_box" not in st.session_state or st.session_state["tc_team_box"] not in teams_list:
+        st.session_state["tc_team_box"] = teams_list[0]
 
-    sel_team = st.selectbox(
-        t("tc_select_team"),
-        teams_list,
-        index=teams_list.index(default_team),
-        key="tc_team_box",
-    )
-    st.session_state["tc_team"] = sel_team
+    sel_team = st.selectbox(t("tc_select_team"), teams_list, key="tc_team_box")
 
     try:
-        st.query_params["view"] = "team_card"
-        st.query_params["team"] = sel_team
+        if (
+            st.query_params.get("view") != "team_card"
+            or st.query_params.get("league") != league
+            or st.query_params.get("season") != season
+            or st.query_params.get("team") != sel_team
+        ):
+            st.query_params.update({
+                "view": "team_card",
+                "league": league,
+                "season": season,
+                "team": sel_team,
+            })
     except Exception:
         pass
 
@@ -428,11 +441,11 @@ def render_team_card(
     df_pool["3P%"] = df_pool.apply(lambda x: x["f3m"] / x["f3a"] if _safe_float(x.get("f3a", 0)) > 0 else float("nan"), axis=1)
     df_pool["FT%"] = df_pool.apply(lambda x: x["ftm"] / x["fta"] if _safe_float(x.get("fta", 0)) > 0 else float("nan"), axis=1)
 
-    pctl_2p_eff = _compute_percentile(df_pool["2P%"], f2_pct)
+    pctl_2p_eff = _compute_percentile(df_pool["2P%"], f2_pct) if f2a_tot >= 1 else None
     pctl_2p_vol = _compute_percentile(df_pool["f2a"], f2a_g)
-    pctl_3p_eff = _compute_percentile(df_pool["3P%"], f3_pct)
+    pctl_3p_eff = _compute_percentile(df_pool["3P%"], f3_pct) if f3a_tot >= 1 else None
     pctl_3p_vol = _compute_percentile(df_pool["f3a"], f3a_g)
-    pctl_ft_eff = _compute_percentile(df_pool["FT%"], ft_pct)
+    pctl_ft_eff = _compute_percentile(df_pool["FT%"], ft_pct) if fta_tot >= 1 else None
     pctl_ft_vol = _compute_percentile(df_pool["fta"], fta_g)
 
     def _tr(col, p_now, higher=True):
@@ -441,7 +454,7 @@ def render_team_card(
         p_prev = _compute_percentile(df_pool[col], prev5[col], higher_is_better=higher)
         return _trend_arrow(p_now, p_prev)
 
-    # --- 5 ZONES ---
+    # --- 5 ZONES (ATAC I DEFENSA) ---
     zone_defs = [
         ("Rim", t("zone_rim"), "RIM FGM", "RIM FGA", 1.0),
         ("Paint", t("zone_paint"), "PAINT FGM", "PAINT FGA", 1.0),
@@ -462,39 +475,50 @@ def render_team_card(
                 za = (pd.to_numeric(grp.get(a_col, 0), errors="coerce").fillna(0) * grp["_gp"]).sum()
                 team_zone_totals[t_name][z_key] = (int(round(zm)), int(round(za)))
 
-    sel_zones = team_zone_totals.get(sel_team, {})
-    total_zone_fga = sum(sel_zones.get(z_key, (0, 0))[1] for z_key, _, _, _, _ in zone_defs)
-    zone_stats = {}
+    def _build_zone_dict(totals_map, is_defense=False):
+        sel_z = totals_map.get(sel_team, {})
+        tot_fga = sum(sel_z.get(zk, (0, 0))[1] for zk, _, _, _, _ in zone_defs)
+        res_z = {}
+        for z_key, z_label, _, _, efg_mult in zone_defs:
+            zm_tot, za_tot = sel_z.get(z_key, (0, 0))
+            z_fg_pct = zm_tot / za_tot if za_tot > 0 else 0.0
+            z_efg = z_fg_pct * efg_mult
+            z_share = za_tot / tot_fga if tot_fga > 0 else 0.0
 
-    for z_key, z_label, _, _, efg_mult in zone_defs:
-        zm_tot, za_tot = sel_zones.get(z_key, (0, 0))
-        z_fg_pct = zm_tot / za_tot if za_tot > 0 else 0.0
-        z_efg = z_fg_pct * efg_mult
-        z_share = za_tot / total_zone_fga if total_zone_fga > 0 else 0.0
+            all_m = sum(totals_map[tn].get(z_key, (0, 0))[0] for tn in totals_map)
+            all_a = sum(totals_map[tn].get(z_key, (0, 0))[1] for tn in totals_map)
+            lg_z_efg = (all_m * efg_mult / all_a) if all_a > 0 else (0.50 if efg_mult == 1.0 else 0.52)
 
-        all_m = sum(team_zone_totals[tn].get(z_key, (0, 0))[0] for tn in team_zone_totals)
-        all_a = sum(team_zone_totals[tn].get(z_key, (0, 0))[1] for tn in team_zone_totals)
-        lg_z_efg = (all_m * efg_mult / all_a) if all_a > 0 else (0.50 if efg_mult == 1.0 else 0.52)
+            team_z_efgs = [
+                (totals_map[tn][z_key][0] * efg_mult / totals_map[tn][z_key][1])
+                for tn in totals_map
+                if z_key in totals_map[tn] and totals_map[tn][z_key][1] > 0
+            ]
+            z_pctl = (
+                _compute_percentile(pd.Series(team_z_efgs), z_efg, higher_is_better=not is_defense)
+                if (za_tot > 0 and team_z_efgs)
+                else None
+            )
 
-        team_z_efgs = [
-            (team_zone_totals[tn][z_key][0] * efg_mult / team_zone_totals[tn][z_key][1])
-            for tn in team_zone_totals
-            if z_key in team_zone_totals[tn] and team_zone_totals[tn][z_key][1] > 0
-        ]
-        z_pctl = _compute_percentile(pd.Series(team_z_efgs), z_efg) if (za_tot > 0 and team_z_efgs) else 50
+            # En defensa invertim l'ordre (lg_z_efg - z_efg) perquè menys encert rival = verd
+            c_a, c_b = (lg_z_efg, z_efg) if is_defense else (z_efg, lg_z_efg)
+            res_z[z_key] = {
+                "label": z_label,
+                "fgm": zm_tot,
+                "fga": za_tot,
+                "fg_pct": z_fg_pct,
+                "efg": z_efg,
+                "lg_efg": lg_z_efg,
+                "share": z_share,
+                "pctl": z_pctl,
+                "fill": _zone_fill_color(c_a, c_b, za_tot),
+                "bar": _zone_bar_color(c_a, c_b, za_tot),
+            }
+        return res_z
 
-        zone_stats[z_key] = {
-            "label": z_label,
-            "fgm": zm_tot,
-            "fga": za_tot,
-            "fg_pct": z_fg_pct,
-            "efg": z_efg,
-            "lg_efg": lg_z_efg,
-            "share": z_share,
-            "pctl": z_pctl,
-            "fill": _zone_fill_color(z_efg, lg_z_efg, za_tot),
-            "bar": _zone_bar_color(z_efg, lg_z_efg, za_tot),
-        }
+    off_zone_stats = _build_zone_dict(team_zone_totals, is_defense=False)
+    def_totals_map = team_def_zones if team_def_zones else {}
+    def_zone_stats = _build_zone_dict(def_totals_map, is_defense=True)
 
     # --- PERCENTILS D'EQUIP ---
     p_efg = _compute_percentile(df_pool["eFG%"], row_t["eFG%"])
@@ -515,8 +539,8 @@ def render_team_card(
     tags = []
     if p_off_rtg >= 75: tags.append(t("tc_tag_off"))
     if p_def_rtg >= 75: tags.append(t("tc_tag_def"))
-    if pctl_3p_vol >= 70 and pctl_3p_eff >= 60: tags.append(t("tc_tag_3p"))
-    if zone_stats["Rim"]["pctl"] >= 75: tags.append(t("tc_tag_rim"))
+    if pctl_3p_eff is not None and pctl_3p_vol >= 70 and pctl_3p_eff >= 60: tags.append(t("tc_tag_3p"))
+    if off_zone_stats["Rim"]["pctl"] is not None and off_zone_stats["Rim"]["pctl"] >= 75: tags.append(t("tc_tag_rim"))
     if p_orb >= 75 or p_drb >= 75: tags.append(t("tc_tag_reb"))
     if p_opp_tov >= 75: tags.append(t("tc_tag_press"))
     if p_pace >= 75: tags.append(t("tc_tag_pace"))
@@ -561,13 +585,29 @@ def render_team_card(
 
     with left_col:
         with st.container(border=True):
-            st.markdown(f"#### {t('tc_where_shoots')}")
-            st.caption(t("pc_court_sub"))
-            st.plotly_chart(build_fiba_court_figure(zone_stats), use_container_width=True, config={"displayModeBar": False})
+            zone_side = st.radio(
+                "Zone Side",
+                ["offense", "defense"],
+                format_func=lambda x: t("tc_zone_mode_off") if x == "offense" else t("tc_zone_mode_def"),
+                horizontal=True,
+                label_visibility="collapsed",
+                key="tc_zone_side_radio",
+            )
+            is_def_view = (zone_side == "defense")
+            active_zones = def_zone_stats if is_def_view else off_zone_stats
+
+            z_title = t("tc_where_shoots_def") if is_def_view else t("tc_where_shoots")
+            z_sub = t("tc_court_sub_def") if is_def_view else t("pc_court_sub")
+            z_col_share = t("tc_share_shots_def") if is_def_view else t("pc_share_shots")
+            z_col_rank = t("tc_efg_rank_def") if is_def_view else t("pc_efg_rank")
+
+            st.markdown(f"#### {z_title}")
+            st.caption(z_sub)
+            st.plotly_chart(build_fiba_court_figure(active_zones), use_container_width=True, config={"displayModeBar": False}, key=f"tc_court_{sel_team}_{zone_side}")
 
             rows_html = ""
             for z_key, _, _, _, _ in zone_defs:
-                z = zone_stats[z_key]
+                z = active_zones[z_key]
                 w_pct = max(2, min(100, z["share"] * 100 * 1.4)) if z["share"] > 0 else 0
                 p_bg = _pctl_color(z["pctl"])
                 efg_txt = f"{z['efg']:.0%}" if z["fga"] > 0 else "-"
@@ -582,7 +622,7 @@ def render_team_card(
                     </div>
                     <div style="text-align:right; font-weight:600; color:#1e2130;">
                         {efg_txt} <span style="color:#666; font-weight:400;">{z['fgm']}/{z['fga']}</span>
-                        <span style="display:inline-block; background:{p_bg}; color:white; font-weight:700; font-size:11px; padding:1px 6px; border-radius:4px; margin-left:4px;">P{z['pctl']}</span>
+                        <span style="display:inline-block; background:{p_bg}; color:white; font-weight:700; font-size:11px; padding:1px 6px; border-radius:4px; margin-left:4px;">{_pctl_txt(z['pctl'])}</span>
                     </div>
                 </div>
                 """
@@ -591,8 +631,8 @@ def render_team_card(
             <div style="background:#faf8f5; padding:10px 12px; border-radius:8px; border:1px solid #e6e0d4;">
                 <div style="display:grid; grid-template-columns: 125px 1fr 145px; gap:10px; font-size:11px; color:#7f8c8d; font-weight:700; padding-bottom:4px; border-bottom:1px solid #d9d2c5;">
                     <div>{t("pc_zone")}</div>
-                    <div>{t("pc_share_shots")}</div>
-                    <div style="text-align:right;">{t("pc_efg_rank")}</div>
+                    <div>{z_col_share}</div>
+                    <div style="text-align:right;">{z_col_rank}</div>
                 </div>
                 {rows_html}
             </div>
@@ -623,8 +663,8 @@ def render_team_card(
                         <span style="font-size:14px; font-weight:700; color:#1e2130;">{s_att_g:.1f} <span style="font-weight:400; color:#666; font-size:12px;">{t("pc_att_game")} ({s_m}/{s_a})</span></span>
                     </div>
                     <div style="display:flex; flex-direction:column; gap:3px; align-items:flex-end; font-size:11px;">
-                        <div><span style="color:#777; margin-right:5px;">{t("pc_efficiency")}</span><span style="background:{_pctl_color(p_eff)}; color:white; font-weight:700; padding:1px 7px; border-radius:4px;">P{p_eff}</span>{_trend_html(p_eff, tr_e, d_e, pv_e)}</div>
-                        <div><span style="color:#777; margin-right:5px;">{t("pc_volume")}</span><span style="background:{_pctl_color(p_vol)}; color:white; font-weight:700; padding:1px 7px; border-radius:4px;">P{p_vol}</span>{_trend_html(p_vol, tr_v, d_v, pv_v)}</div>
+                        <div><span style="color:#777; margin-right:5px;">{t("pc_efficiency")}</span><span style="background:{_pctl_color(p_eff)}; color:white; font-weight:700; padding:1px 7px; border-radius:4px;">{_pctl_txt(p_eff)}</span>{_trend_html(p_eff, tr_e, d_e, pv_e)}</div>
+                        <div><span style="color:#777; margin-right:5px;">{t("pc_volume")}</span><span style="background:{_pctl_color(p_vol)}; color:white; font-weight:700; padding:1px 7px; border-radius:4px;">{_pctl_txt(p_vol)}</span>{_trend_html(p_vol, tr_v, d_v, pv_v)}</div>
                     </div>
                 </div>
                 """
@@ -815,18 +855,18 @@ def render_team_card(
             """
             st.html(tp_html)
 
-    # --- EXPORTAR A PDF ---
+    # --- EXPORTAR A PDF (REFLECTINT ATAC O DEFENSA) ---
     pdf_zone_list = [
         {
             "key": z_key,
-            "label": zone_stats[z_key]["label"],
-            "fgm": zone_stats[z_key]["fgm"],
-            "fga": zone_stats[z_key]["fga"],
-            "efg": zone_stats[z_key]["efg"],
-            "share": zone_stats[z_key]["share"],
-            "pctl": zone_stats[z_key]["pctl"],
-            "bar": zone_stats[z_key]["bar"],
-            "fill_rgba": zone_stats[z_key]["fill"],
+            "label": active_zones[z_key]["label"],
+            "fgm": active_zones[z_key]["fgm"],
+            "fga": active_zones[z_key]["fga"],
+            "efg": active_zones[z_key]["efg"],
+            "share": active_zones[z_key]["share"],
+            "pctl": active_zones[z_key]["pctl"],
+            "bar": active_zones[z_key]["bar"],
+            "fill_rgba": active_zones[z_key]["fill"],
         }
         for z_key, _, _, _, _ in zone_defs
     ]
@@ -845,6 +885,7 @@ def render_team_card(
         "oppg": oppg,
         "tags": tags,
         "team_logo": team_logo,
+        "is_def_view": is_def_view,
         "zone_list": pdf_zone_list,
         "splits_data": pdf_splits,
         "radar_labels": radar_labels,
@@ -862,8 +903,10 @@ def render_team_card(
         "labels": {
             "tc_badge": t("tc_badge"), "tc_record": t("tc_record"), "pc_games": t("pc_games"),
             "tc_ppg_for": t("tc_ppg_for"), "tc_ppg_ag": t("tc_ppg_ag"),
-            "tc_where_shoots": t("tc_where_shoots"), "pc_court_sub": t("pc_court_sub"),
-            "pc_zone": t("pc_zone"), "pc_share_shots": t("pc_share_shots"), "pc_efg_rank": t("pc_efg_rank"),
+            "zone_title": z_title, "zone_sub": z_sub,
+            "zone_share_col": z_col_share, "zone_rank_col": z_col_rank,
+            "zone_mode_tag": t("tc_pdf_tag_def") if is_def_view else t("tc_pdf_tag_off"),
+            "pc_zone": t("pc_zone"),
             "pc_shooting_splits": t("pc_shooting_splits"), "pc_att_game": t("pc_att_game"),
             "pc_efficiency": t("pc_efficiency"), "pc_volume": t("pc_volume"),
             "tc_radar_title": t("tc_radar_title"), "tc_radar_sub": t("tc_radar_sub"),
@@ -877,10 +920,9 @@ def render_team_card(
         },
     }
 
-    dl_lbl = {"CA": "Descarregar Fitxa d'Equip en PDF", "ES": "Descargar Ficha de Equipo en PDF", "EN": "Download Team PDF Card"}.get(
-        st.session_state.get("lang", "CA"), "Download Team PDF Card"
-    )
-    safe_fname = re.sub(r"[^A-Za-z0-9_-]+", "_", f"{sel_team}_{league}_{season}").strip("_")
+    dl_lbl = t("tc_dl_pdf_def") if is_def_view else t("tc_dl_pdf_off")
+    side_suffix = "Defensa" if is_def_view else "Atac"
+    safe_fname = re.sub(r"[^A-Za-z0-9_-]+", "_", f"{sel_team}_{league}_{season}_{side_suffix}").strip("_")
     pdf_bytes = _generate_team_pdf_bytes(json.dumps(pdf_payload, sort_keys=True))
 
     st.markdown("---")

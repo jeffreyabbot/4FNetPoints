@@ -1821,6 +1821,60 @@ def get_all_teams_card_summary(league, season):
         })
 
     return pd.DataFrame(rows)
+@st.cache_data(max_entries=10, ttl=1800, show_spinner=False)
+def get_all_teams_def_zones(league, season):
+    teams = get_teams_in_league(league, season)
+    if not teams:
+        return {}
+
+    norm_map = {normalize_str(tm): tm for tm in teams}
+
+    def _resolve_tm(raw_name):
+        if raw_name in teams:
+            return raw_name
+        nr = normalize_str(raw_name)
+        if nr in norm_map:
+            return norm_map[nr]
+        rw = get_sig_words(raw_name)
+        best_tm, best_score = None, 0
+        for tm in teams:
+            ov = len(rw & get_sig_words(tm))
+            if ov > best_score:
+                best_score = ov
+                best_tm = tm
+        return best_tm if best_score > 0 else None
+
+    zone_cols = [
+        ("Rim", "RIM FGM", "RIM FGA"),
+        ("Paint", "PAINT FGM", "PAINT FGA"),
+        ("Mid-Range", "MR FGM", "MR FGA"),
+        ("Corner 3", "COR3 FGM", "COR3 FGA"),
+        ("Above Break 3", "ATB3 FGM", "ATB3 FGA"),
+    ]
+    def_zones = {tm: {z: [0, 0] for z, _, _ in zone_cols} for tm in teams}
+
+    mask_ls = (df_index['league'] == league) & (df_index['season'] == season)
+    for _, row in df_index[mask_ls].iterrows():
+        t1_res = _resolve_tm(row['t1'])
+        t2_res = _resolve_tm(row['t2'])
+
+        if t1_res:
+            df_g2 = load_single_game_classic_individual(row['path'], row['t2'])
+            if df_g2 is not None and not df_g2.empty:
+                for z, m_c, a_c in zone_cols:
+                    if m_c in df_g2.columns and a_c in df_g2.columns:
+                        def_zones[t1_res][z][0] += int(round(pd.to_numeric(df_g2[m_c], errors='coerce').fillna(0).sum()))
+                        def_zones[t1_res][z][1] += int(round(pd.to_numeric(df_g2[a_c], errors='coerce').fillna(0).sum()))
+
+        if t2_res:
+            df_g1 = load_single_game_classic_individual(row['path'], row['t1'])
+            if df_g1 is not None and not df_g1.empty:
+                for z, m_c, a_c in zone_cols:
+                    if m_c in df_g1.columns and a_c in df_g1.columns:
+                        def_zones[t2_res][z][0] += int(round(pd.to_numeric(df_g1[m_c], errors='coerce').fillna(0).sum()))
+                        def_zones[t2_res][z][1] += int(round(pd.to_numeric(df_g1[a_c], errors='coerce').fillna(0).sum()))
+
+    return {tm: {z: (vals[0], vals[1]) for z, vals in zdict.items()} for tm, zdict in def_zones.items()}
 
 @st.cache_data(max_entries=20, ttl=1800, show_spinner=False)
 def get_team_prev5_stats(team_name, league, season):
@@ -2382,14 +2436,14 @@ if "qp_initialized" not in st.session_state:
             if sn_qp and sn_qp in df_index[df_index["league"] == lg_qp]["season"].unique():
                 st.session_state["season_sel"] = sn_qp
         if qp.get("view") == "player_card":
-            if qp.get("team"):
-                st.session_state["pc_team"] = qp.get("team")
-            if qp.get("player"):
-                st.session_state["pc_player"] = qp.get("player")
-            st.session_state["mode_radio"] = "player_card"
+         if qp.get("team"):
+             st.session_state["pending_pc_team"] = qp.get("team")
+         if qp.get("player"):
+             st.session_state["pending_pc_player"] = qp.get("player")
+         st.session_state["mode_radio"] = "player_card"
         else:
             if qp.get("team"):
-                st.session_state["tc_team"] = qp.get("team")
+                st.session_state["pending_tc_team"] = qp.get("team")
             st.session_state["mode_radio"] = "team_card"
 
 if "pending_mode" in st.session_state:
@@ -2453,14 +2507,26 @@ avg_to = lg_data['tov'] / (lg_fga + 0.44 * lg_data['fta'] + lg_data['tov']) if (
 avg_ftr = lg_data['ftm'] / lg_fga if lg_fga > 0 else 0.25
 avg_orb = lg_orb_pct
 
+def is_local_environment():
+    try:
+        host = str(st.context.headers.get("Host", "")).lower()
+        if host:
+            return host.startswith("localhost") or host.startswith("127.0.0.1") or host.startswith("0.0.0.0")
+    except Exception:
+        pass
+    if os.path.exists("/mount/src"):
+        return False
+    return os.name == "nt"
+
 # --- 4. SYSTEM UTILITIES ---
 with st.sidebar.expander(t("sys_benchmarks"), expanded=False):
-    if st.button(t("refresh_index")):
-        build_game_index()
-        st.cache_data.clear()
-        st.rerun()
+    if is_local_environment():
+        if st.button(t("refresh_index")):
+            build_game_index()
+            st.cache_data.clear()
+            st.rerun()
+        st.markdown("---")
 
-    st.markdown("---")
     st.markdown(f"**{t('lg_benchmarks')}**")
     col_lg1, col_lg2 = st.columns(2)
     with col_lg1:
@@ -2478,41 +2544,129 @@ if mode == "home":
         except Exception:
             pass
 
-    logo_html = f'<img src="data:image/png;base64,{logo_base64}" width="70" style="margin-right: 18px; object-fit: contain;">' if logo_base64 else ''
+    lg_icon_src = get_team_icon("League Average", league)
+    ingame_img = f'<img src="data:image/png;base64,{logo_base64}" style="height:64px; width:auto; object-fit:contain;">' if logo_base64 else ""
+    lg_img = f'<img src="{lg_icon_src}" style="height:60px; width:auto; object-fit:contain;">' if lg_icon_src else ""
 
-    html_content = f"""
-    <div style="text-align: center; padding: 15px 0px 25px 0px;">
-        <div style="display: inline-flex; align-items: center; justify-content: center; flex-wrap: wrap; margin-bottom: 5px;">
-            {logo_html}
-            <h1 style="font-size: 3.2rem; margin: 0; line-height: 1.1; font-weight: 700;">{t("home_title")}</h1>
+    hero_html = f"""
+    <div style="background:#faf8f5; border:1px solid #e2ddd3; border-radius:14px; padding:20px 26px; margin-bottom:14px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:16px;">
+            <div style="display:flex; align-items:center; gap:18px; flex-wrap:wrap;">
+                {ingame_img}
+                <div>
+                    <div style="display:inline-block; background:#e66c2c; color:white; font-weight:800; font-size:11px; padding:2px 10px; border-radius:4px; letter-spacing:0.7px; margin-bottom:6px;">
+                        {league.upper()} · {season}
+                    </div>
+                    <h1 style="font-size:2.1rem; margin:0; line-height:1.1; font-weight:800; color:#1e2130;">{t("home_title")}</h1>
+                    <p style="font-size:1.0rem; color:#555; margin:6px 0 0 0;">{t("home_subtitle")}</p>
+                </div>
+            </div>
+            <div>{lg_img}</div>
         </div>
-        <p style="font-size: 1.2rem; color: #666; margin: 10px 0 0 0;">{t("home_subtitle")}</p>
     </div>
     """
-    st.html(html_content)
+    st.html(hero_html)
 
-    c1, c2 = st.columns(2)
-    with c1:
-        st.markdown(f"### {t('home_get_started')}")
-        st.info(t("home_get_started_body"))
-
-    with c2:
-        st.markdown(f"### {t('home_categories')}")
-        st.success(t("home_categories_body"))
+    # --- POLS EN VIU DE LA LLIGA ---
+    teams_home = get_teams_in_league(league, season)
+    k1, k2, k3, k4 = st.columns(4)
+    k1.metric(t("home_kpi_teams"), f"{len(teams_home)}")
+    k2.metric(t("home_kpi_games"), f"{len(df_season)}")
+    k3.metric(t("home_kpi_effic"), f"{lg_effic:.2f}")
+    k4.metric(t("home_kpi_orb"), f"{lg_orb_pct:.1%}")
 
     st.markdown("---")
-    st.markdown(t("home_glossary_title"))
+    st.markdown(f"### {t('home_quick_title')}")
 
-    tab_gen, tab_4f, tab_sit = st.tabs([t("tab_gen"), t("tab_4f"), t("tab_sit")])
+    new_badge = f'<span style="background:#e66c2c; color:white; font-size:10px; font-weight:800; padding:2px 7px; border-radius:4px; margin-left:6px; vertical-align:middle;">{t("home_new_badge")}</span>'
+
+    # Fila 1: Fitxa Jugador, Fitxa Equip, Classificació
+    r1_c1, r1_c2, r1_c3 = st.columns(3, gap="medium")
+    with r1_c1:
+        with st.container(border=True):
+            st.markdown(f"#### {t('home_c1_title')} {new_badge}", unsafe_allow_html=True)
+            st.caption(t("home_c1_desc"))
+            if st.button(t("home_c1_btn"), use_container_width=True, key="home_btn_pc"):
+                st.session_state["pending_mode"] = "player_card"
+                st.rerun()
+
+    with r1_c2:
+        with st.container(border=True):
+            st.markdown(f"#### {t('home_c2_title')} {new_badge}", unsafe_allow_html=True)
+            st.caption(t("home_c2_desc"))
+            if st.button(t("home_c2_btn"), use_container_width=True, key="home_btn_tc"):
+                st.session_state["pending_mode"] = "team_card"
+                st.rerun()
+
+    with r1_c3:
+        with st.container(border=True):
+            st.markdown(f"#### {t('home_c3_title')}")
+            st.caption(t("home_c3_desc"))
+            if st.button(t("home_c3_btn"), use_container_width=True, key="home_btn_st"):
+                st.session_state["pending_mode"] = "standings"
+                st.rerun()
+
+    # Fila 2: Agregats Temporada, H2H / Partits, Rendiment per Partit
+    r2_c1, r2_c2, r2_c3 = st.columns(3, gap="medium")
+    with r2_c1:
+        with st.container(border=True):
+            st.markdown(f"#### {t('home_c4_title')}")
+            st.caption(t("home_c4_desc"))
+            if st.button(t("home_c4_btn"), use_container_width=True, key="home_btn_agg"):
+                st.session_state["pending_mode"] = "season_agg"
+                st.rerun()
+
+    with r2_c2:
+        with st.container(border=True):
+            st.markdown(f"#### {t('home_c5_title')}")
+            st.caption(t("home_c5_desc"))
+            b_h2h, b_box = st.columns(2)
+            with b_h2h:
+                if st.button(t("home_c5_btn_h2h"), use_container_width=True, key="home_btn_h2h"):
+                    st.session_state["pending_mode"] = "h2h"
+                    st.rerun()
+            with b_box:
+                if st.button(t("home_c5_btn_box"), use_container_width=True, key="home_btn_box"):
+                    st.session_state["pending_mode"] = "boxscores"
+                    st.rerun()
+
+    with r2_c3:
+        with st.container(border=True):
+            st.markdown(f"#### {t('home_c6_title')}")
+            st.caption(t("home_c6_desc"))
+            if st.button(t("home_c6_btn"), use_container_width=True, key="home_btn_perf"):
+                st.session_state["pending_mode"] = "team_perf"
+                st.rerun()
+
+    # --- GUIA VISUAL RÀPIDA ---
+    st.markdown("---")
+    st.markdown(f"### {t('home_guide_title')}")
+    g1, g2, g3 = st.columns(3, gap="medium")
+    with g1:
+        st.info(f"**{t('home_g1_title')}**\n\n{t('home_g1_body')}")
+    with g2:
+        st.success(f"**{t('home_g2_title')}**\n\n{t('home_g2_body')}")
+    with g3:
+        st.warning(f"**{t('home_g3_title')}**\n\n{t('home_g3_body')}")
+
+    # --- GLOSSARI ACTUALITZAT EN 4 PESTANYES ---
+    st.markdown("---")
+    st.markdown(f"### {t('home_glossary_title')}")
+
+    tab_gen, tab_4f, tab_adv, tab_sit = st.tabs([t("tab_gen"), t("tab_4f"), t("home_tab_adv"), t("home_tab_sit")])
 
     with tab_gen:
         col_g1, col_g2 = st.columns(2)
         with col_g1:
             st.markdown(f"**{t('gl_effic_title')}**")
             st.caption(t("gl_effic_desc"))
-
             st.markdown(f"**{t('gl_or_title')}**")
             st.caption(t("gl_or_desc"))
+        with col_g2:
+            st.markdown(f"**{t('gl_div_title')}**")
+            st.caption(t("gl_div_desc"))
+            st.markdown(f"**{t('gl_pctl_title')}**")
+            st.caption(t("gl_pctl_desc"))
 
     with tab_4f:
         st.info(t("gl_4f_info"))
@@ -2520,32 +2674,44 @@ if mode == "home":
         with col_f1:
             st.markdown(f"**{t('gl_shoot_title')}**")
             st.caption(t("gl_shoot_desc"))
-
             st.markdown(f"**{t('gl_tov_title')}**")
             st.caption(t("gl_tov_desc"))
         with col_f2:
             st.markdown(f"**{t('gl_reb_title')}**")
             st.caption(t("gl_reb_desc"))
-
             st.markdown(f"**{t('gl_ft_title')}**")
             st.caption(t("gl_ft_desc"))
 
+    with tab_adv:
+        col_a1, col_a2 = st.columns(2)
+        with col_a1:
+            st.markdown(f"**{t('gl_efg_title')}**")
+            st.caption(t("gl_efg_desc"))
+            st.markdown(f"**{t('gl_to_ftr_title')}**")
+            st.caption(t("gl_to_ftr_desc"))
+        with col_a2:
+            st.markdown(f"**{t('gl_reb_pct_title')}**")
+            st.caption(t("gl_reb_pct_desc"))
+            st.markdown(f"**{t('gl_rtg_usg_title')}**")
+            st.caption(t("gl_rtg_usg_desc"))
+
     with tab_sit:
-        st.markdown(f"**{t('gl_top_title')}**")
-        st.caption(t("gl_top_desc"))
-
-        st.markdown(f"**{t('gl_2nd_title')}**")
-        st.caption(t("gl_2nd_desc"))
-
-        st.markdown(f"**{t('gl_fb_title')}**")
-        st.caption(t("gl_fb_desc"))
-
-        st.markdown(f"**{t('gl_tiers_title')}**")
-        st.caption(t("gl_tiers_desc"))
-        st.code(t("gl_tiers_code"))
+        col_s1, col_s2 = st.columns(2)
+        with col_s1:
+            st.markdown(f"**{t('gl_top_title')}**")
+            st.caption(t("gl_top_desc"))
+            st.markdown(f"**{t('gl_2nd_title')}**")
+            st.caption(t("gl_2nd_desc"))
+            st.markdown(f"**{t('gl_fb_title')}**")
+            st.caption(t("gl_fb_desc"))
+        with col_s2:
+            st.markdown(f"**{t('gl_zones_title')}**")
+            st.caption(t("gl_zones_desc"))
+            st.markdown(f"**{t('gl_tiers_title')}**")
+            st.caption(t("gl_tiers_desc"))
+            st.code(t("gl_tiers_code"))
 
     st.stop()
-
 
 # --- NEW LOGIC FOR TEAM VS LEAGUE (NOW SUPPORTS TEAM VS TEAM) ---
 if mode == "season_agg":
@@ -3390,11 +3556,6 @@ elif mode == "player_card":
         df_lg_c = get_league_player_leaderboard_classic_v4(league, season, "Overall Season", "Scouting (Player GP)")
         df_lg_n = get_league_player_leaderboard(league, season, "Overall Season", "Scouting (Player GP)")
 
-    try:
-        st.query_params["league"] = league
-        st.query_params["season"] = season
-    except Exception:
-        pass
 
     render_player_card(
         league=league,
@@ -3424,12 +3585,7 @@ elif mode == "team_card":
         df_teams_sum = get_all_teams_card_summary(league, season)
         df_lg_c = get_league_player_leaderboard_classic_v4(league, season, "Overall Season", "Scouting (Player GP)")
         df_lg_n = get_league_player_leaderboard(league, season, "Overall Season", "Scouting (Player GP)")
-
-    try:
-        st.query_params["league"] = league
-        st.query_params["season"] = season
-    except Exception:
-        pass
+        def_zones_map = get_all_teams_def_zones(league, season)
 
     render_team_card(
         league=league,
@@ -3443,6 +3599,7 @@ elif mode == "team_card":
         get_team_prev5_fn=get_team_prev5_stats,
         lg_effic=lg_effic,
         lg_orb_pct=lg_orb_pct,
+        team_def_zones=def_zones_map,
     )
 # --- 5. MODE: GAMES BOXSCORES (Single Game) ---
 else:
