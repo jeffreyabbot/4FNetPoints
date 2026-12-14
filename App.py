@@ -1800,6 +1800,8 @@ def get_all_teams_card_summary(league, season):
         poss = (t_off['f2a'] + t_off['f3a']) + 0.44 * t_off['fta'] - t_off['orb'] + t_off['tov']
         opp_poss = (t_def['f2a'] + t_def['f3a']) + 0.44 * t_def['fta'] - t_def['orb'] + t_def['tov']
         pace = 0.5 * (poss + opp_poss)
+        plays = (t_off['f2a'] + t_off['f3a']) + 0.44 * t_off['fta'] + t_off['tov']
+        plays_poss = (plays / poss) if poss > 0 else 1.0
         off_rtg = (100.0 * t_off['pts'] / poss) if poss > 0 else 0.0
         def_rtg = (100.0 * t_def['pts'] / opp_poss) if opp_poss > 0 else 0.0
         t_adj = to_per_100(t_off)
@@ -1834,6 +1836,8 @@ def get_all_teams_card_summary(league, season):
             "Poss": poss,
             "Opp_Poss": opp_poss,
             "Pace": pace,
+            "Plays": plays,
+            "Plays_Poss": plays_poss,
             "Off_Rtg": off_rtg,
             "Def_Rtg": def_rtg,
             "Net_Rtg": off_rtg - def_rtg,
@@ -1959,6 +1963,7 @@ def get_team_prev5_stats(team_name, league, season):
     poss = (t_off['f2a'] + t_off['f3a']) + 0.44 * t_off['fta'] - t_off['orb'] + t_off['tov']
     opp_poss = (t_def['f2a'] + t_def['f3a']) + 0.44 * t_def['fta'] - t_def['orb'] + t_def['tov']
     pace = 0.5 * (poss + opp_poss)
+    plays = (t_off['f2a'] + t_off['f3a']) + 0.44 * t_off['fta'] + t_off['tov']
     off_rtg = (100.0 * t_off['pts'] / poss) if poss > 0 else 0.0
     def_rtg = (100.0 * t_def['pts'] / opp_poss) if opp_poss > 0 else 0.0
     t_adj = to_per_100(t_off)
@@ -1986,6 +1991,7 @@ def get_team_prev5_stats(team_name, league, season):
         "Opp ORB%": p_def["ORB%"],
         "DRB%": drb_pct,
         "Pace": pace,
+        "Plays": plays,
         "Off_Rtg": off_rtg,
         "Def_Rtg": def_rtg,
         "Net_Rtg": off_rtg - def_rtg,

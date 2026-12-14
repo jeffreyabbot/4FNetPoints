@@ -541,18 +541,30 @@ def render_team_card(
     p_def_rtg = _compute_percentile(df_pool["Def_Rtg"], row_t["Def_Rtg"], higher_is_better=False)
     p_net_rtg = _compute_percentile(df_pool["Net_Rtg"], row_t["Net_Rtg"])
     p_pace = _compute_percentile(df_pool["Pace"], row_t["Pace"])
+    p_plays = _compute_percentile(df_pool["Plays"], row_t["Plays"]) if "Plays" in df_pool.columns else 50
+    p_plays_poss = _compute_percentile(df_pool["Plays_Poss"], row_t["Plays_Poss"]) if "Plays_Poss" in df_pool.columns else 50
 
     tags = []
     if p_off_rtg >= 75: tags.append(t("tc_tag_off"))
     if p_def_rtg >= 75: tags.append(t("tc_tag_def"))
+    if p_pace >= 75:
+        if p_tov <= 30:
+            tags.append(t("tc_tag_fast_tov"))
+        else:
+            tags.append(t("tc_tag_pace"))
+    elif p_pace <= 35:
+        if p_plays_poss >= 70 and p_plays >= 35:
+            tags.append(t("tc_tag_slow_orb"))
+        else:
+            tags.append(t("tc_tag_slow_style"))
     if pctl_3p_eff is not None and pctl_3p_vol >= 70 and pctl_3p_eff >= 60: tags.append(t("tc_tag_3p"))
     if off_zone_stats["Rim"]["pctl"] is not None and off_zone_stats["Rim"]["pctl"] >= 75: tags.append(t("tc_tag_rim"))
     if p_orb >= 75 or p_drb >= 75: tags.append(t("tc_tag_reb"))
     if p_opp_tov >= 75: tags.append(t("tc_tag_press"))
-    if p_pace >= 75: tags.append(t("tc_tag_pace"))
     if p_np_tot >= 80: tags.append(t("tc_tag_np"))
     if not tags: tags.append(t("tc_tag_balanced"))
     tags = tags[:4]
+
 
     # --- CAPÇALERA ---
     team_logo = get_team_icon_fn(sel_team, league)
@@ -768,10 +780,10 @@ def render_team_card(
                 (t("tc_def_rtg"), f"{_safe_float(row_t['Def_Rtg']):.1f}", p_def_rtg, "Def_Rtg", False),
                 (t("tc_net_rtg"), f"{_safe_float(row_t['Net_Rtg']):+.1f}", p_net_rtg, "Net_Rtg", True),
                 (t("tc_pace"), f"{_safe_float(row_t['Pace']):.1f}", p_pace, "Pace", True),
+                (t("tc_plays"), f"{_safe_float(row_t.get('Plays', 0)):.1f}", p_plays, "Plays", True),
                 ("eFG%", f"{_safe_float(row_t['eFG%']):.1%}", p_efg, "eFG%", True),
                 ("TO%", f"{_safe_float(row_t['TO%']):.1%}", p_tov, "TO%", False),
                 ("ORB%", f"{_safe_float(row_t['ORB%']):.1%}", p_orb, "ORB%", True),
-                ("DRB%", f"{_safe_float(row_t['DRB%']):.1%}", p_drb, "DRB%", True),
                 ("FTR", f"{_safe_float(row_t['FTR']):.3f}", p_ftr, "FTR", True),
                 (col_label("Opp eFG%"), f"{_safe_float(row_t['Opp eFG%']):.1%}", p_opp_efg, "Opp eFG%", False),
                 (col_label("Opp TO%"), f"{_safe_float(row_t['Opp TO%']):.1%}", p_opp_tov, "Opp TO%", True),

@@ -1823,3 +1823,31 @@ for _lang_code, _entries in TEAM_DEF_ZONES_TRANSLATIONS.items():
 
 for _lang_code, _entries in PDF_REPORTS_TRANSLATIONS.items():
     TRANSLATIONS[_lang_code].update(_entries)
+    PACE_PLAYS_TRANSLATIONS = {
+    "CA": {
+        "tc_plays": "Jugades (/p)",
+        "tc_tag_slow_orb": "Ritme lent per alt RO%",
+        "tc_tag_slow_style": "Ritme Pausat (Estil)",
+    },
+    "ES": {
+        "tc_plays": "Jugadas (/p)",
+        "tc_tag_slow_orb": "Ritmo lento por alto RO%",
+        "tc_tag_slow_style": "Ritmo Pausado (Estilo)",
+    },
+    "EN": {
+        "tc_plays": "Plays (/g)",
+        "tc_tag_slow_orb": "Pace slowed by high ORB%",
+        "tc_tag_slow_style": "Slow Pace (Style)",
+    },
+}
+
+for _lang_code, _entries in PACE_PLAYS_TRANSLATIONS.items():
+    TRANSLATIONS[_lang_code].update(_entries)
+    FAST_TOV_TRANSLATIONS = {
+    "CA": {"tc_tag_fast_tov": "Ritme alt per pèrdues"},
+    "ES": {"tc_tag_fast_tov": "Ritmo alto por pérdidas"},
+    "EN": {"tc_tag_fast_tov": "Pace inflated by TOs"},
+}
+
+for _lang_code, _entries in FAST_TOV_TRANSLATIONS.items():
+    TRANSLATIONS[_lang_code].update(_entries)
