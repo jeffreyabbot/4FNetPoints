@@ -1850,4 +1850,86 @@ for _lang_code, _entries in PACE_PLAYS_TRANSLATIONS.items():
 }
 
 for _lang_code, _entries in FAST_TOV_TRANSLATIONS.items():
+    TRANSLATIONS[_lang_code].update(_entries) 
+    WL_HA_FILTERS_TRANSLATIONS = {
+    "CA": {
+        "flt_result": "Filtrar per Resultat",
+        "flt_venue": "Filtrar per Pista",
+        "flt_all": "Tots",
+        "flt_wins": "Victòries",
+        "flt_losses": "Derrotes",
+        "flt_home": "Local",
+        "flt_away": "Visitant",
+        "flt_no_games_team": "No hi ha partits per a **{team}** amb aquesta combinació de filtres.",
+        "flt_low_sample_warn": "Mostra reduïda ({gp} partits): baixa significació estadística. Amb menys de 5 partits, un sol duel pot distorsionar les mitjanes (recomanat ≥ 5–7 partits).",
+        "flt_low_sample_pdf": "AVÍS: Mostra reduïda ({gp} partits) · Baixa significació estadística",
+    },
+    "ES": {
+        "flt_result": "Filtrar por Resultado",
+        "flt_venue": "Filtrar por Pista",
+        "flt_all": "Todos",
+        "flt_wins": "Victorias",
+        "flt_losses": "Derrotas",
+        "flt_home": "Local",
+        "flt_away": "Visitante",
+        "flt_no_games_team": "No hay partidos para **{team}** con esta combinación de filtros.",
+        "flt_low_sample_warn": "Muestra reducida ({gp} partidos): baja significación estadística. Con menos de 5 partidos, un solo encuentro puede distorsionar las medias (recomendado ≥ 5–7 partidos).",
+        "flt_low_sample_pdf": "AVISO: Muestra reducida ({gp} partidos) · Baja significación estadística",
+    },
+    "EN": {
+        "flt_result": "Filter by Result",
+        "flt_venue": "Filter by Venue",
+        "flt_all": "All",
+        "flt_wins": "Wins",
+        "flt_losses": "Losses",
+        "flt_home": "Home",
+        "flt_away": "Away",
+        "flt_no_games_team": "No games found for **{team}** with this filter combination.",
+        "flt_low_sample_warn": "Small sample ({gp} games): low statistical significance. With fewer than 5 games, a single outlier can skew averages (≥ 5–7 games recommended).",
+        "flt_low_sample_pdf": "NOTE: Small sample ({gp} games) · Low statistical significance",
+    },
+}
+
+for _lang_code, _entries in WL_HA_FILTERS_TRANSLATIONS.items():
+    TRANSLATIONS[_lang_code].update(_entries)
+WL_HA_FILTERS_TRANSLATIONS = {
+    "CA": {
+        "flt_result": "Filtrar per Resultat",
+        "flt_venue": "Filtrar per Pista",
+        "flt_all": "Tots",
+        "flt_wins": "Victòries",
+        "flt_losses": "Derrotes",
+        "flt_home": "Local",
+        "flt_away": "Visitant",
+        "flt_no_games_team": "No hi ha partits per a **{team}** amb aquesta combinació de filtres.",
+        "flt_low_sample_warn": "Mostra reduïda ({gp} partits): baixa significació estadística. Amb menys de 5 partits, un sol duel pot distorsionar les mitjanes (recomanat ≥ 5–7 partits).",
+        "flt_low_sample_pdf": "AVÍS: Mostra reduïda ({gp} partits) · Baixa significació estadística",
+    },
+    "ES": {
+        "flt_result": "Filtrar por Resultado",
+        "flt_venue": "Filtrar por Pista",
+        "flt_all": "Todos",
+        "flt_wins": "Victorias",
+        "flt_losses": "Derrotas",
+        "flt_home": "Local",
+        "flt_away": "Visitante",
+        "flt_no_games_team": "No hay partidos para **{team}** con esta combinación de filtros.",
+        "flt_low_sample_warn": "Muestra reducida ({gp} partidos): baja significación estadística. Con menos de 5 partidos, un solo encuentro puede distorsionar las medias (recomendado ≥ 5–7 partidos).",
+        "flt_low_sample_pdf": "AVISO: Muestra reducida ({gp} partidos) · Baja significación estadística",
+    },
+    "EN": {
+        "flt_result": "Filter by Result",
+        "flt_venue": "Filter by Venue",
+        "flt_all": "All",
+        "flt_wins": "Wins",
+        "flt_losses": "Losses",
+        "flt_home": "Home",
+        "flt_away": "Away",
+        "flt_no_games_team": "No games found for **{team}** with this filter combination.",
+        "flt_low_sample_warn": "Small sample ({gp} games): low statistical significance. With fewer than 5 games, a single outlier can skew averages (≥ 5–7 games recommended).",
+        "flt_low_sample_pdf": "NOTE: Small sample ({gp} games) · Low statistical significance",
+    },
+}
+
+for _lang_code, _entries in WL_HA_FILTERS_TRANSLATIONS.items():
     TRANSLATIONS[_lang_code].update(_entries)

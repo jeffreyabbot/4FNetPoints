@@ -112,6 +112,8 @@ def build_team_figure(d):
     ax.text(17.5, 95.6, lbl["tc_badge"], color="#7f8c8d", fontsize=8.0, fontweight="bold", va="center")
     mode_bg = "#8e2430" if is_def else "#2b7a78"
     _pill(31.0, 95.6, lbl["zone_mode_tag"], mode_bg, fs=7.5, ha="left")
+    if lbl.get("filter_tag"):
+        _pill(46.0, 95.6, lbl["filter_tag"], "#1e2130", fs=7.5, ha="left")
 
     ax.text(
         4.2, 92.6, d["team"], color="white", fontsize=17, fontweight="bold", va="center",
@@ -344,7 +346,10 @@ def build_team_figure(d):
             ax.text(px, py, pval, color="#1e2130", fontsize=7.5, fontweight=fw, va="center", ha=ha)
 
     ax.text(50.0, 1.5, f"4Factors Net Points  ·  {lbl['tc_footer_note']}", color="#7f8c8d", fontsize=7.5, ha="center", va="center")
-
+    if lbl.get("low_sample_note"):
+        ax.text(50.0, 1.5, f"{lbl['low_sample_note']}  ·  {lbl['tc_footer_note']}", color="#b03a2e", fontsize=7.5, fontweight="bold", ha="center", va="center")
+    else:
+        ax.text(50.0, 1.5, f"4Factors Net Points  ·  {lbl['tc_footer_note']}", color="#7f8c8d", fontsize=7.5, ha="center", va="center")
     return fig
 
 
@@ -371,6 +376,8 @@ def render_team_card(
     get_team_prev5_fn=None,
     team_def_zones=None,
     get_player_prev5_fn=None,
+    get_filtered_team_fn=None,
+    
 ):
 
     if df_teams_summary is None or df_teams_summary.empty or not teams_list:
@@ -398,7 +405,21 @@ def render_team_card(
     if "tc_team_box" not in st.session_state or st.session_state["tc_team_box"] not in teams_list:
         st.session_state["tc_team_box"] = teams_list[0]
 
-    sel_team = st.selectbox(t("tc_select_team"), teams_list, key="tc_team_box")
+    tc_c1, tc_c2, tc_c3 = st.columns([2, 1, 1])
+    with tc_c1:
+        sel_team = st.selectbox(t("tc_select_team"), teams_list, key="tc_team_box")
+    with tc_c2:
+        res_map = {"All": t("flt_all"), "Win": t("flt_wins"), "Loss": t("flt_losses")}
+        sel_res_tc = st.selectbox(
+            t("flt_result"), ["All", "Win", "Loss"],
+            format_func=lambda x: res_map[x], key="tc_res_box",
+        )
+    with tc_c3:
+        ven_map = {"All": t("flt_all"), "Home": t("flt_home"), "Away": t("flt_away")}
+        sel_ven_tc = st.selectbox(
+            t("flt_venue"), ["All", "Home", "Away"],
+            format_func=lambda x: ven_map[x], key="tc_ven_box",
+        )
 
     try:
         if (
@@ -416,19 +437,35 @@ def render_team_card(
     except Exception:
         pass
 
-    row_t_df = df_teams_summary[df_teams_summary["Team"] == sel_team]
-    if row_t_df.empty:
-        st.warning(t("tc_no_data"))
-        return
-    row_t = row_t_df.iloc[0]
+    is_filtered = (sel_res_tc != "All") or (sel_ven_tc != "All")
+    flt_parts = []
+    if sel_res_tc != "All":
+        flt_parts.append(res_map[sel_res_tc].upper())
+    if sel_ven_tc != "All":
+        flt_parts.append(ven_map[sel_ven_tc].upper())
+    filter_tag_str = " · ".join(flt_parts)
+
+    flt_data = None
+    if is_filtered and get_filtered_team_fn:
+        flt_data = get_filtered_team_fn(sel_team, league, season, result_filter=sel_res_tc, venue_filter=sel_ven_tc)
+        if flt_data is None:
+            st.info(t("flt_no_games_team", team=sel_team))
+            return
+        row_t = flt_data["row_t"]
+        prev5 = None
+    else:
+        row_t_df = df_teams_summary[df_teams_summary["Team"] == sel_team]
+        if row_t_df.empty:
+            st.warning(t("tc_no_data"))
+            return
+        row_t = row_t_df.iloc[0]
+        prev5 = get_team_prev5_fn(sel_team, league, season) if get_team_prev5_fn else None
 
     gp = max(1, int(round(_safe_float(row_t.get("GP", 1), 1.0))))
     wins = int(round(_safe_float(row_t.get("W", 0))))
     losses = int(round(_safe_float(row_t.get("L", 0))))
     ppg = _safe_float(row_t.get("Pts_For", 0))
     oppg = _safe_float(row_t.get("Pts_Against", 0))
-
-    prev5 = get_team_prev5_fn(sel_team, league, season) if get_team_prev5_fn else None
 
     f2m_g, f2a_g = _safe_float(row_t.get("f2m", 0)), _safe_float(row_t.get("f2a", 0))
     f3m_g, f3a_g = _safe_float(row_t.get("f3m", 0)), _safe_float(row_t.get("f3a", 0))
@@ -522,9 +559,17 @@ def render_team_card(
             }
         return res_z
 
-    off_zone_stats = _build_zone_dict(team_zone_totals, is_defense=False)
-    def_totals_map = team_def_zones if team_def_zones else {}
-    def_zone_stats = _build_zone_dict(def_totals_map, is_defense=True)
+    if flt_data is not None:
+        off_map_use = dict(team_zone_totals)
+        off_map_use[sel_team] = flt_data["off_zones"]
+        def_map_use = dict(team_def_zones) if team_def_zones else {}
+        def_map_use[sel_team] = flt_data["def_zones"]
+    else:
+        off_map_use = team_zone_totals
+        def_map_use = team_def_zones if team_def_zones else {}
+
+    off_zone_stats = _build_zone_dict(off_map_use, is_defense=False)
+    def_zone_stats = _build_zone_dict(def_map_use, is_defense=True)
 
     # --- PERCENTILS D'EQUIP ---
     p_efg = _compute_percentile(df_pool["eFG%"], row_t["eFG%"])
@@ -573,6 +618,10 @@ def render_team_card(
         f'<span style="display:inline-block; background:#2b7a78; color:white; font-size:12px; font-weight:600; padding:3px 10px; border-radius:4px; margin-right:6px; margin-top:6px;">{tg}</span>'
         for tg in tags
     )
+    flt_pill_html = (
+        f'<span style="background:#1e2130; color:white; font-weight:800; font-size:11px; padding:3px 9px; border-radius:4px; letter-spacing:0.6px;">{filter_tag_str}</span>'
+        if filter_tag_str else ""
+    )
 
     header_html = f"""
     <div style="box-sizing:border-box; width:100%; background:#faf8f5; border:1px solid #e2ddd3; border-radius:12px; padding:16px 22px; margin-bottom:14px;">
@@ -581,6 +630,7 @@ def render_team_card(
                 <div style="display:flex; align-items:center; gap:10px; margin-bottom:8px;">
                     <span style="background:#e66c2c; color:white; font-weight:800; font-size:12px; padding:3px 10px; border-radius:4px; letter-spacing:0.6px;">{league.upper()} {season}</span>
                     <span style="color:#7f8c8d; font-weight:700; font-size:12px; letter-spacing:1px;">{t("tc_badge")}</span>
+                    {flt_pill_html}
                 </div>
                 <div style="display:inline-block; background:#1e2130; color:white; font-size:26px; font-weight:800; padding:6px 16px; border-radius:4px; line-height:1.15;">
                     {sel_team}
@@ -597,6 +647,11 @@ def render_team_card(
     </div>
     """
     st.html(header_html)
+
+    low_sample_note = ""
+    if gp < 5:
+        st.warning(t("flt_low_sample_warn", gp=gp))
+        low_sample_note = t("flt_low_sample_pdf", gp=gp)
 
     # --- COS PRINCIPAL ---
     left_col, right_col = st.columns([1.05, 1.0], gap="medium")
@@ -810,9 +865,12 @@ def render_team_card(
 
     # --- TOP 5 JUGADORS CLAU ---
     top_players_list = []
-    if df_league_classic is not None and not df_league_classic.empty:
-        p_col_c = next((c for c in df_league_classic.columns if c.upper() == "PLAYER"), "Player")
-        df_tp = df_league_classic[df_league_classic["Team_Name"] == sel_team].copy()
+    tp_c_source = flt_data["players_c"] if (flt_data is not None and flt_data["players_c"] is not None) else df_league_classic
+    tp_n_source = flt_data["players_n"] if (flt_data is not None and flt_data["players_n"] is not None) else df_league_net
+
+    if tp_c_source is not None and not tp_c_source.empty:
+        p_col_c = next((c for c in tp_c_source.columns if c.upper() == "PLAYER"), "Player")
+        df_tp = tp_c_source[tp_c_source["Team_Name"] == sel_team].copy()
         df_tp["_gp"] = pd.to_numeric(df_tp.get("GP", 0), errors="coerce").fillna(0)
         df_tp_qual = df_tp[df_tp["_gp"] >= max(1, gp // 3)]
         if df_tp_qual.empty:
@@ -820,9 +878,9 @@ def render_team_card(
         df_tp_qual = df_tp_qual.sort_values("PTS", ascending=False).head(5)
 
         df_tn = pd.DataFrame()
-        if df_league_net is not None and not df_league_net.empty:
-            p_col_n = next((c for c in df_league_net.columns if c.upper() == "PLAYER"), "Player")
-            df_tn = df_league_net[df_league_net["Team_Name"] == sel_team]
+        if tp_n_source is not None and not tp_n_source.empty:
+            p_col_n = next((c for c in tp_n_source.columns if c.upper() == "PLAYER"), "Player")
+            df_tn = tp_n_source[tp_n_source["Team_Name"] == sel_team]
 
         for _, prow in df_tp_qual.iterrows():
             pname = str(prow[p_col_c])
@@ -939,17 +997,20 @@ def render_team_card(
                 "col_player": t("col_player"), "gp_lbl": col_label("GP"),
                 "zone_rim": t("zone_rim"), "zone_paint": t("zone_paint"), "zone_mr": t("zone_mr"),
                 "zone_cor3": t("zone_cor3"), "zone_atb3": t("zone_atb3"),
+                "filter_tag": filter_tag_str,
+                "low_sample_note": low_sample_note,
             },
         }
 
     pdf_payload = _make_team_pdf_payload(is_def_view)
     dl_lbl = t("tc_dl_pdf_def") if is_def_view else t("tc_dl_pdf_off")
-    side_suffix = "Defensa" if is_def_view else "Atac"
-    safe_fname = re.sub(r"[^A-Za-z0-9_-]+", "_", f"{sel_team}_{league}_{season}_{side_suffix}").strip("_")
     prep_lbl_t = {"CA": "Preparar Fitxa d'Equip en PDF", "ES": "Preparar Ficha de Equipo en PDF", "EN": "Prepare Team PDF Card"}.get(
         st.session_state.get("lang", "CA"), "Prepare Team PDF Card"
     )
-    tc_pdf_sig = f"{league}_{season}_{sel_team}_{side_suffix}_{st.session_state.get('lang', 'CA')}"
+    side_suffix = "Defensa" if is_def_view else "Atac"
+    flt_fname = f"_{sel_res_tc}_{sel_ven_tc}" if is_filtered else ""
+    safe_fname = re.sub(r"[^A-Za-z0-9_-]+", "_", f"{sel_team}_{league}_{season}_{side_suffix}{flt_fname}").strip("_")
+    tc_pdf_sig = f"{league}_{season}_{sel_team}_{side_suffix}_{sel_res_tc}_{sel_ven_tc}_{st.session_state.get('lang', 'CA')}"
 
     st.markdown("---")
     c_dl1, c_dl2, c_dl3 = st.columns([1, 1, 1])
@@ -966,7 +1027,6 @@ def render_team_card(
                 label=dl_lbl, data=ready_tc["bytes"], file_name=ready_tc["fname"],
                 mime="application/pdf", use_container_width=True, key="tc_download_pdf_btn",
             )
-
     render_advanced_pdf_exporter(
         league=league,
         season=season,

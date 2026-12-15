@@ -472,22 +472,35 @@ def get_opponent_tiers(league, season, target_team=None):
     }
 
 @st.cache_data(max_entries=30, show_spinner=False)
-def get_dynamic_team_volumes_filtered(team_name, league, season, allowed_opponents_tuple=None):
+@st.cache_data(max_entries=30, show_spinner=False)
+def get_dynamic_team_volumes_filtered(team_name, league, season, allowed_opponents_tuple=None, result_filter="All", venue_filter="All"):
     mask = (df_index['league'] == league) & (df_index['season'] == season) & \
            ((df_index['t1'] == team_name) | (df_index['t2'] == team_name))
     games = df_index[mask]
-    
+
     stats_acc = {
-        "pts": 0, "f2m": 0, "f2a": 0, "f3m": 0, "f3a": 0, "ftm": 0, "fta": 0, 
+        "pts": 0, "f2m": 0, "f2a": 0, "f3m": 0, "f3a": 0, "ftm": 0, "fta": 0,
         "drb": 0, "orb": 0, "tov": 0, "pts_off_to": 0, "pts_2nd_ch": 0, "pts_fb": 0
     }
     rival_stats_acc = stats_acc.copy()
     total_gp = 0
-    
+
     for _, row in games.iterrows():
         is_t1 = row['t1'] == team_name
+        if venue_filter == "Home" and not is_t1:
+            continue
+        if venue_filter == "Away" and is_t1:
+            continue
+
+        pts_self = row['pts1'] if is_t1 else row['pts2']
+        pts_opp = row['pts2'] if is_t1 else row['pts1']
+        if result_filter == "Win" and not (pts_self > pts_opp):
+            continue
+        if result_filter == "Loss" and not (pts_self < pts_opp):
+            continue
+
         opp_team = row['t2'] if is_t1 else row['t1']
-        
+
         if allowed_opponents_tuple is not None:
             opp_words = get_sig_words(opp_team)
             match_found = False
@@ -498,49 +511,60 @@ def get_dynamic_team_volumes_filtered(team_name, league, season, allowed_opponen
                     break
             if not match_found:
                 continue
-                
+
         game_data = get_raw_game_data_custom(row['path'])
         if not game_data:
             continue
-            
+
         total_gp += 1
         raw_self = game_data['t1_stats'] if is_t1 else game_data['t2_stats']
         raw_opp = game_data['t2_stats'] if is_t1 else game_data['t1_stats']
-        
+
         for k in stats_acc:
             stats_acc[k] += float(raw_self.get(k, 0))
             rival_stats_acc[k] += float(raw_opp.get(k, 0))
-            
+
     if total_gp == 0:
         empty = {k: 0.0 for k in stats_acc}
-        empty['gp'] = 1
+        empty['gp'] = 0
         return empty, empty
-        
+
     avg_self = {k: v / total_gp for k, v in stats_acc.items()}
     avg_self['gp'] = total_gp
     avg_opp = {k: v / total_gp for k, v in rival_stats_acc.items()}
     avg_opp['gp'] = total_gp
-    
+
     return avg_self, avg_opp
 
 @st.cache_data(max_entries=30, show_spinner=False)
-def load_filtered_player_aggregate_net(target_team, league, season, allowed_opponents_tuple=None, avg_mode="Scouting (Player GP)"):
+def load_filtered_player_aggregate_net(target_team, league, season, allowed_opponents_tuple=None, avg_mode="Scouting (Player GP)", result_filter="All", venue_filter="All"):
     mask = (df_index['league'] == league) & (df_index['season'] == season)
     df_ls = df_index[mask]
-    
+
     all_game_stats = []
     for _, row in df_ls.iterrows():
         is_t1 = row['t1'] == target_team
         is_t2 = row['t2'] == target_team
         if not (is_t1 or is_t2):
             continue
-            
+        if venue_filter == "Home" and not is_t1:
+            continue
+        if venue_filter == "Away" and is_t1:
+            continue
+
+        pts_self = row['pts1'] if is_t1 else row['pts2']
+        pts_opp = row['pts2'] if is_t1 else row['pts1']
+        if result_filter == "Win" and not (pts_self > pts_opp):
+            continue
+        if result_filter == "Loss" and not (pts_self < pts_opp):
+            continue
+
         opp_team = row['t2'] if is_t1 else row['t1']
         if allowed_opponents_tuple is not None:
             opp_words = get_sig_words(opp_team)
             if not any(len(opp_words & get_sig_words(allowed)) > 0 for allowed in allowed_opponents_tuple):
                 continue
-                
+
         df_game = load_single_game_individual(row['path'], target_team)
         if df_game is not None and not df_game.empty:
             all_game_stats.append(df_game)
@@ -567,7 +591,7 @@ def load_filtered_player_aggregate_net(target_team, league, season, allowed_oppo
     return h2h_totals
 
 @st.cache_data(max_entries=30, show_spinner=False)
-def load_filtered_player_aggregate_classic(target_team, league, season, allowed_opponents_tuple=None, avg_mode="Scouting (Player GP)"):
+def load_filtered_player_aggregate_classic(target_team, league, season, allowed_opponents_tuple=None, avg_mode="Scouting (Player GP)", result_filter="All", venue_filter="All"):
     mask = (df_index['league'] == league) & (df_index['season'] == season)
     df_ls = df_index[mask]
 
@@ -576,6 +600,17 @@ def load_filtered_player_aggregate_classic(target_team, league, season, allowed_
         is_t1 = row['t1'] == target_team
         is_t2 = row['t2'] == target_team
         if not (is_t1 or is_t2):
+            continue
+        if venue_filter == "Home" and not is_t1:
+            continue
+        if venue_filter == "Away" and is_t1:
+            continue
+
+        pts_self = row['pts1'] if is_t1 else row['pts2']
+        pts_opp = row['pts2'] if is_t1 else row['pts1']
+        if result_filter == "Win" and not (pts_self > pts_opp):
+            continue
+        if result_filter == "Loss" and not (pts_self < pts_opp):
             continue
 
         opp_team = row['t2'] if is_t1 else row['t1']
@@ -1902,6 +1937,133 @@ def get_all_teams_def_zones(league, season):
 
     return {tm: {z: (vals[0], vals[1]) for z, vals in zdict.items()} for tm, zdict in def_zones.items()}
 
+@st.cache_data(max_entries=30, ttl=1800, show_spinner=False)
+def get_filtered_team_card_data(team_name, league, season, result_filter="All", venue_filter="All"):
+    t_off, t_def = get_dynamic_team_volumes_filtered(
+        team_name, league, season, None, result_filter=result_filter, venue_filter=venue_filter
+    )
+    gp = int(t_off.get("gp", 0))
+    if gp == 0:
+        return None
+
+    lg_effic, lg_orb_pct, lg_data = get_league_benchmarks(league, season)
+    lg_raw = calc_raw_factors(lg_data, lg_data["drb"], lg_effic, lg_orb_pct)
+
+    def _calc_2p3p(d):
+        f2m, f2a = clean_num(d.get("f2m", 0)), clean_num(d.get("f2a", 0))
+        f3m, f3a = clean_num(d.get("f3m", 0)), clean_num(d.get("f3a", 0))
+        n2 = (f2m * 2) - (f2m * lg_effic) - ((1 - lg_orb_pct) * (f2a - f2m) * lg_effic)
+        n3 = (f3m * 3) - (f3m * lg_effic) - ((1 - lg_orb_pct) * (f3a - f3m) * lg_effic)
+        return n2, n3
+
+    lg_2p, lg_3p = _calc_2p3p(lg_data)
+
+    t_off_raw = calc_raw_factors(t_off, t_def["drb"], lg_effic, lg_orb_pct)
+    t_def_raw = calc_raw_factors(t_def, t_off["drb"], lg_effic, lg_orb_pct)
+    off_i = {k: t_off_raw[k] - lg_raw[k] for k in lg_raw}
+    def_i = {k: lg_raw[k] - t_def_raw[k] for k in lg_raw}
+    net_i = {k: off_i[k] + def_i[k] for k in lg_raw}
+
+    o2, o3 = _calc_2p3p(t_off)
+    d2, d3 = _calc_2p3p(t_def)
+    net_2p = (o2 - lg_2p) + (lg_2p - d2)
+    net_3p = (o3 - lg_3p) + (lg_3p - d3)
+
+    p_off = get_4f_percentages(t_off, t_def)
+    p_def = get_4f_percentages(t_def, t_off)
+    drb_pct = t_off["drb"] / (t_off["drb"] + t_def["orb"]) if (t_off["drb"] + t_def["orb"]) > 0 else 0.0
+
+    poss = (t_off["f2a"] + t_off["f3a"]) + 0.44 * t_off["fta"] - t_off["orb"] + t_off["tov"]
+    opp_poss = (t_def["f2a"] + t_def["f3a"]) + 0.44 * t_def["fta"] - t_def["orb"] + t_def["tov"]
+    pace = 0.5 * (poss + opp_poss)
+    plays = (t_off["f2a"] + t_off["f3a"]) + 0.44 * t_off["fta"] + t_off["tov"]
+    plays_poss = (plays / poss) if poss > 0 else 1.0
+    off_rtg = (100.0 * t_off["pts"] / poss) if poss > 0 else 0.0
+    def_rtg = (100.0 * t_def["pts"] / opp_poss) if opp_poss > 0 else 0.0
+    t_adj = to_per_100(t_off)
+
+    # Comptar W-L exactes i zones defensives sobre els partits filtrats
+    mask_ls = (df_index["league"] == league) & (df_index["season"] == season) & (
+        (df_index["t1"] == team_name) | (df_index["t2"] == team_name)
+    )
+    zone_cols = [
+        ("Rim", "RIM FGM", "RIM FGA"),
+        ("Paint", "PAINT FGM", "PAINT FGA"),
+        ("Mid-Range", "MR FGM", "MR FGA"),
+        ("Corner 3", "COR3 FGM", "COR3 FGA"),
+        ("Above Break 3", "ATB3 FGM", "ATB3 FGA"),
+    ]
+    def_zones = {z: [0, 0] for z, _, _ in zone_cols}
+    wins, losses = 0, 0
+
+    for _, r in df_index[mask_ls].iterrows():
+        is_t1 = r["t1"] == team_name
+        if venue_filter == "Home" and not is_t1:
+            continue
+        if venue_filter == "Away" and is_t1:
+            continue
+        pts_s = r["pts1"] if is_t1 else r["pts2"]
+        pts_o = r["pts2"] if is_t1 else r["pts1"]
+        if result_filter == "Win" and not (pts_s > pts_o):
+            continue
+        if result_filter == "Loss" and not (pts_s < pts_o):
+            continue
+
+        if pts_s > pts_o:
+            wins += 1
+        elif pts_s < pts_o:
+            losses += 1
+
+        opp_name = r["t2"] if is_t1 else r["t1"]
+        df_opp_g = load_single_game_classic_individual(r["path"], opp_name)
+        if df_opp_g is not None and not df_opp_g.empty:
+            for z, m_c, a_c in zone_cols:
+                if m_c in df_opp_g.columns and a_c in df_opp_g.columns:
+                    def_zones[z][0] += int(round(pd.to_numeric(df_opp_g[m_c], errors="coerce").fillna(0).sum()))
+                    def_zones[z][1] += int(round(pd.to_numeric(df_opp_g[a_c], errors="coerce").fillna(0).sum()))
+
+    df_c_filt = load_filtered_player_aggregate_classic(
+        team_name, league, season, None, avg_mode="Scouting (Player GP)",
+        result_filter=result_filter, venue_filter=venue_filter,
+    )
+    df_n_filt = load_filtered_player_aggregate_net(
+        team_name, league, season, None, avg_mode="Scouting (Player GP)",
+        result_filter=result_filter, venue_filter=venue_filter,
+    )
+
+    off_zones = {z: [0, 0] for z, _, _ in zone_cols}
+    if df_c_filt is not None and not df_c_filt.empty:
+        gp_ser = pd.to_numeric(df_c_filt.get("GP", 1), errors="coerce").fillna(1)
+        for z, m_c, a_c in zone_cols:
+            if m_c in df_c_filt.columns and a_c in df_c_filt.columns:
+                off_zones[z][0] = int(round((pd.to_numeric(df_c_filt[m_c], errors="coerce").fillna(0) * gp_ser).sum()))
+                off_zones[z][1] = int(round((pd.to_numeric(df_c_filt[a_c], errors="coerce").fillna(0) * gp_ser).sum()))
+
+    row_dict = {
+        "Team": team_name, "GP": gp, "W": wins, "L": losses,
+        "Pts_For": t_off["pts"], "Pts_Against": t_def["pts"],
+        "f2m": t_off["f2m"], "f2a": t_off["f2a"],
+        "f3m": t_off["f3m"], "f3a": t_off["f3a"],
+        "ftm": t_off["ftm"], "fta": t_off["fta"],
+        "Total_NP": sum(net_i.values()), "Off_NP": sum(off_i.values()), "Def_NP": sum(def_i.values()),
+        "Net_Shooting": net_i["Shooting"], "Net_TOV": net_i["Turnovers"],
+        "Net_ORB": net_i["Rebounding"], "Net_FT": net_i["Free Throws"],
+        "Net_2P": net_2p, "Net_3P": net_3p,
+        "eFG%": p_off["eFG%"], "TO%": p_off["TO%"], "ORB%": p_off["ORB%"], "FTR": p_off["FTR"],
+        "Opp eFG%": p_def["eFG%"], "Opp TO%": p_def["TO%"], "Opp ORB%": p_def["ORB%"], "DRB%": drb_pct,
+        "Poss": poss, "Opp_Poss": opp_poss, "Pace": pace, "Plays": plays, "Plays_Poss": plays_poss,
+        "Off_Rtg": off_rtg, "Def_Rtg": def_rtg, "Net_Rtg": off_rtg - def_rtg,
+        "FB_100": t_adj.get("pts_fb", 0), "2nd_100": t_adj.get("pts_2nd_ch", 0), "TO_Pts_100": t_adj.get("pts_off_to", 0),
+    }
+
+    return {
+        "row_t": pd.Series(row_dict),
+        "off_zones": {z: (v[0], v[1]) for z, v in off_zones.items()},
+        "def_zones": {z: (v[0], v[1]) for z, v in def_zones.items()},
+        "players_c": df_c_filt,
+        "players_n": df_n_filt,
+    }
+    
 @st.cache_data(max_entries=20, ttl=1800, show_spinner=False)
 def get_team_prev5_stats(team_name, league, season):
     mask = (
@@ -2763,6 +2925,18 @@ if mode == "season_agg":
     )
     allowed_opps = opponent_tiers[selected_tier] if selected_tier != "All Teams" else None
 
+    res_label_map = {"All": t("flt_all"), "Win": t("flt_wins"), "Loss": t("flt_losses")}
+    ven_label_map = {"All": t("flt_all"), "Home": t("flt_home"), "Away": t("flt_away")}
+
+    sel_res_agg = sidebar_filters.selectbox(
+        t("flt_result"), ["All", "Win", "Loss"], index=0,
+        format_func=lambda x: res_label_map[x], key="agg_res_sel",
+    )
+    sel_ven_agg = sidebar_filters.selectbox(
+        t("flt_venue"), ["All", "Home", "Away"], index=0,
+        format_func=lambda x: ven_label_map[x], key="agg_ven_sel",
+    )
+
     t2_options = ["League Average"] + [team for team in teams if team != t1]
     t2 = sidebar_filters.selectbox(
         t("compare_with"),
@@ -2772,7 +2946,13 @@ if mode == "season_agg":
         key="t2_agg",
     )
 
-    t1_off, t1_def = get_dynamic_team_volumes_filtered(t1, league, season, allowed_opps)
+    t1_off, t1_def = get_dynamic_team_volumes_filtered(
+        t1, league, season, allowed_opps, result_filter=sel_res_agg, venue_filter=sel_ven_agg
+    )
+    if t1_off.get('gp', 0) == 0:
+        st.info(t("flt_no_games_team", team=t1))
+        st.stop()
+
     max_gp_possible = int(t1_off.get('gp', 1))
 
     lg_raw = calc_raw_factors(lg_data, lg_data['drb'], lg_effic, lg_orb_pct)
@@ -2783,16 +2963,28 @@ if mode == "season_agg":
     t1_def_imp = {k: lg_raw[k] - t1_def_raw[k] for k in lg_raw}
     i1_tot = {k: t1_off_imp[k] + t1_def_imp[k] for k in lg_raw}
 
+    filter_parts = []
+    if selected_tier != "All Teams":
+        filter_parts.append(f"{t('vs_prefix')} {tier_label_map[selected_tier]}")
+    if sel_res_agg != "All":
+        filter_parts.append(res_label_map[sel_res_agg])
+    if sel_ven_agg != "All":
+        filter_parts.append(ven_label_map[sel_ven_agg])
+    filter_suffix = f" ({' · '.join(filter_parts)})" if filter_parts else ""
+
     if t2 == "League Average":
         t2_off, t2_def = lg_data.copy(), lg_data.copy()
         i2_tot = {k: 0.0 for k in lg_raw}
         i1_raw = (t1_off_imp, t1_def_imp)
         i2_raw = ({k: 0.0 for k in lg_raw}, {k: 0.0 for k in lg_raw})
-        header_title = f"{t('season_profile')}: {t1} {t('vs_prefix')} {t('league_average')}"
-        if selected_tier != "All Teams":
-            header_title += f" ({t('vs_prefix')} {tier_label_map[selected_tier]})"
+        header_title = f"{t('season_profile')}: {t1} {t('vs_prefix')} {t('league_average')}{filter_suffix}"
     else:
-        t2_off, t2_def = get_dynamic_team_volumes_filtered(t2, league, season, allowed_opps)
+        t2_off, t2_def = get_dynamic_team_volumes_filtered(
+            t2, league, season, allowed_opps, result_filter=sel_res_agg, venue_filter=sel_ven_agg
+        )
+        if t2_off.get('gp', 0) == 0:
+            st.info(t("flt_no_games_team", team=t2))
+            st.stop()
 
         t2_off_raw = calc_raw_factors(t2_off, t2_def['drb'], lg_effic, lg_orb_pct)
         t2_def_raw = calc_raw_factors(t2_def, t2_off['drb'], lg_effic, lg_orb_pct)
@@ -2801,9 +2993,7 @@ if mode == "season_agg":
         t2_def_imp = {k: lg_raw[k] - t2_def_raw[k] for k in lg_raw}
         i2_tot = {k: t2_off_imp[k] + t2_def_imp[k] for k in lg_raw}
         i1_raw, i2_raw = (t1_off_imp, t1_def_imp), (t2_off_imp, t2_def_imp)
-        header_title = f"{t('season_profile')}: {t1} {t('vs_prefix')} {t2}"
-        if selected_tier != "All Teams":
-            header_title += f" ({t('vs_prefix')} {tier_label_map[selected_tier]})"
+        header_title = f"{t('season_profile')}: {t1} {t('vs_prefix')} {t2}{filter_suffix}"
 
 # --- 2. MODE: HEAD TO HEAD MATCHUP (Team A vs Team B Sum) ---
 elif mode == "h2h":
@@ -3628,6 +3818,7 @@ elif mode == "team_card":
         lg_orb_pct=lg_orb_pct,
         team_def_zones=def_zones_map,
         get_player_prev5_fn=get_player_prev5_stats,
+        get_filtered_team_fn=get_filtered_team_card_data,
     )
 # --- 5. MODE: GAMES BOXSCORES (Single Game) ---
 else:
@@ -3684,6 +3875,14 @@ if mode in ["season_agg", "h2h", "boxscores"]:
     <hr style="margin-top: 5px; margin-bottom: 25px; border: 0; border-top: 1px solid #eee;">
     """
     st.markdown(header_html, unsafe_allow_html=True)
+    if mode == "season_agg":
+        gp1_agg = int(t1_off.get("gp", 0))
+        if 0 < gp1_agg < 5:
+            st.warning(f"**{t1}:** " + t("flt_low_sample_warn", gp=gp1_agg))
+        if t2 != "League Average":
+            gp2_agg = int(t2_off.get("gp", 0))
+            if 0 < gp2_agg < 5:
+                st.warning(f"**{t2}:** " + t("flt_low_sample_warn", gp=gp2_agg))
 
     if mode == "h2h":
         mask_h2h = (
@@ -3894,17 +4093,22 @@ if mode in ["season_agg", "h2h", "boxscores"]:
                 "footer_team_classic",
                 avg_efg=f"{avg_efg:.1%}", avg_to=f"{avg_to:.1%}", avg_ftr=f"{avg_ftr:.3f}",
             )
-    elif active_tab == "Player Impact":
-        is_large_sample_mode = (mode == "season_agg")
 
+    elif active_tab == "Player Impact":
         st.markdown("---")
 
         min_gp_filter = 1
         if mode in ["season_agg", "h2h"]:
-            t_vol = get_per_game_volumes(t1, league, season)
-            max_gp_possible = int(t_vol.get('gp', 1))
+            if mode == "season_agg":
+                max_gp_possible = int(t1_off.get('gp', 1))
+            else:
+                t_vol = get_per_game_volumes(t1, league, season)
+                max_gp_possible = int(t_vol.get('gp', 1))
             if max_gp_possible > 1:
                 min_gp_filter = st.slider(t("min_gp_slider"), 1, max_gp_possible, 1, key="min_gp_slider")
+
+        is_large_sample_mode = (mode == "season_agg") and (int(t1_off.get('gp', 1)) >= 7)
+
 
         def apply_gp_filter(df, target_min):
             if df is None or df.empty: return df
@@ -4297,10 +4501,17 @@ if mode in ["season_agg", "h2h", "boxscores"]:
         is_h2h = (t2 != "League Average") and (t1 != t2)
         c_phase = phase if 'phase' in locals() else None
 
+        cur_res_flt = sel_res_agg if mode == "season_agg" else "All"
+        cur_ven_flt = sel_ven_agg if mode == "season_agg" else "All"
+        cur_allowed_opps = allowed_opps if (mode == "season_agg" and 'allowed_opps' in locals()) else None
+
         has_tier_filter = (
             mode == "season_agg"
-            and 'selected_tier' in locals()
-            and selected_tier != "All Teams"
+            and (
+                ('selected_tier' in locals() and selected_tier != "All Teams")
+                or cur_res_flt != "All"
+                or cur_ven_flt != "All"
+            )
         )
 
         if is_h2h:
@@ -4313,10 +4524,10 @@ if mode in ["season_agg", "h2h", "boxscores"]:
             if active_player_team == t1:
                 if has_tier_filter:
                     if analysis_type == "net_points":
-                        d_t = load_filtered_player_aggregate_net(t1, league, season, allowed_opps, avg_mode=avg_mode)
-                        d_z = load_filtered_player_aggregate_classic(t1, league, season, allowed_opps, avg_mode=avg_mode)
+                        d_t = load_filtered_player_aggregate_net(t1, league, season, cur_allowed_opps, avg_mode=avg_mode, result_filter=cur_res_flt, venue_filter=cur_ven_flt)
+                        d_z = load_filtered_player_aggregate_classic(t1, league, season, cur_allowed_opps, avg_mode=avg_mode, result_filter=cur_res_flt, venue_filter=cur_ven_flt)
                     else:
-                        d_t = load_filtered_player_aggregate_classic(t1, league, season, allowed_opps, avg_mode=avg_mode)
+                        d_t = load_filtered_player_aggregate_classic(t1, league, season, cur_allowed_opps, avg_mode=avg_mode, result_filter=cur_res_flt, venue_filter=cur_ven_flt)
                         d_z = d_t
                 else:
                     if analysis_type == "net_points":
@@ -4333,10 +4544,10 @@ if mode in ["season_agg", "h2h", "boxscores"]:
             elif active_player_team == t2:
                 if has_tier_filter:
                     if analysis_type == "net_points":
-                        d_t = load_filtered_player_aggregate_net(t2, league, season, allowed_opps, avg_mode=avg_mode)
-                        d_z = load_filtered_player_aggregate_classic(t2, league, season, allowed_opps, avg_mode=avg_mode)
+                        d_t = load_filtered_player_aggregate_net(t2, league, season, cur_allowed_opps, avg_mode=avg_mode, result_filter=cur_res_flt, venue_filter=cur_ven_flt)
+                        d_z = load_filtered_player_aggregate_classic(t2, league, season, cur_allowed_opps, avg_mode=avg_mode, result_filter=cur_res_flt, venue_filter=cur_ven_flt)
                     else:
-                        d_t = load_filtered_player_aggregate_classic(t2, league, season, allowed_opps, avg_mode=avg_mode)
+                        d_t = load_filtered_player_aggregate_classic(t2, league, season, cur_allowed_opps, avg_mode=avg_mode, result_filter=cur_res_flt, venue_filter=cur_ven_flt)
                         d_z = d_t
                 else:
                     if analysis_type == "net_points":
@@ -4352,10 +4563,10 @@ if mode in ["season_agg", "h2h", "boxscores"]:
         else:
             if has_tier_filter:
                 if analysis_type == "net_points":
-                    d_t = load_filtered_player_aggregate_net(t1, league, season, allowed_opps, avg_mode=avg_mode)
-                    d_z = load_filtered_player_aggregate_classic(t1, league, season, allowed_opps, avg_mode=avg_mode)
+                    d_t = load_filtered_player_aggregate_net(t1, league, season, cur_allowed_opps, avg_mode=avg_mode, result_filter=cur_res_flt, venue_filter=cur_ven_flt)
+                    d_z = load_filtered_player_aggregate_classic(t1, league, season, cur_allowed_opps, avg_mode=avg_mode, result_filter=cur_res_flt, venue_filter=cur_ven_flt)
                 else:
-                    d_t = load_filtered_player_aggregate_classic(t1, league, season, allowed_opps, avg_mode=avg_mode)
+                    d_t = load_filtered_player_aggregate_classic(t1, league, season, cur_allowed_opps, avg_mode=avg_mode, result_filter=cur_res_flt, venue_filter=cur_ven_flt)
                     d_z = d_t
             else:
                 if analysis_type == "net_points":
