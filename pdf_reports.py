@@ -166,14 +166,15 @@ def build_zones_grid_figure(league, season, team_name, team_logo, players_chunk,
             ax.text(bx + bw_box - 3.6, ry, f"{efg_t} · {z['fgm']}/{z['fga']}", color="#1e2130", fontsize=7.1, fontweight="bold", va="center", ha="right")
             _pill(bx + bw_box - 0.7, ry, _pctl_txt(z["pctl"]), _pctl_color(z["pctl"]), fs=6.2, ha="right")
 
-            # Barra de volum a sota
+            # Barra de volum a sota + % volum i PPS
             bar_x = bx + 0.7
-            bar_max_w = bw_box - 4.5
+            bar_max_w = bw_box - 8.8
             ax.add_patch(Rectangle((bar_x, ry - 2.3), bar_max_w, 1.05, facecolor="#ece7de", edgecolor="none"))
             fill_w = max(0.3, min(bar_max_w, z["share"] * bar_max_w * 1.35)) if z["share"] > 0 else 0
             if fill_w > 0:
                 ax.add_patch(Rectangle((bar_x, ry - 2.3), fill_w, 1.05, facecolor=z["bar"], edgecolor="none"))
-            ax.text(bx + bw_box - 0.7, ry - 1.78, f"{z['share']:.0%}", color="#555", fontsize=7.0, fontweight="bold", va="center", ha="right")
+            pps_t = f"{2.0 * z['efg']:.2f}" if z["fga"] > 0 else "-"
+            ax.text(bx + bw_box - 0.7, ry - 1.78, f"{z['share']:.0%} · {pps_t} PPS", color="#2b7a78", fontsize=6.8, fontweight="bold", va="center", ha="right")
 
     return fig
 

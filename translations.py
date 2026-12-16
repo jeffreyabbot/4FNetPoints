@@ -1933,3 +1933,20 @@ WL_HA_FILTERS_TRANSLATIONS = {
 
 for _lang_code, _entries in WL_HA_FILTERS_TRANSLATIONS.items():
     TRANSLATIONS[_lang_code].update(_entries)
+    ZONE_PPS_TRANSLATIONS = {
+    "CA": {
+        "pc_efg_rank": "eFG% · PPS · Tirs · Pctl",
+        "tc_efg_rank_def": "Opp eFG% · PPS · Tirs · Def",
+    },
+    "ES": {
+        "pc_efg_rank": "eFG% · PPS · Tiros · Pctl",
+        "tc_efg_rank_def": "Opp eFG% · PPS · Tiros · Def",
+    },
+    "EN": {
+        "pc_efg_rank": "eFG% · PPS · FGM/A · Rank",
+        "tc_efg_rank_def": "Opp eFG% · PPS · FGM/A · Def",
+    },
+}
+
+for _lang_code, _entries in ZONE_PPS_TRANSLATIONS.items():
+    TRANSLATIONS[_lang_code].update(_entries)

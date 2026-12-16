@@ -501,20 +501,21 @@ def build_player_figure(d):
 
     _card(3.7, 34.0, 43.8, 16.5, fc="#faf8f5", ec="#e6e0d4", lw=0.8)
     ax.text(4.5, 49.3, lbl["pc_zone"], color="#7f8c8d", fontsize=7.0, fontweight="bold", va="center")
-    ax.text(16.5, 49.3, lbl["pc_share_shots"], color="#7f8c8d", fontsize=7.0, fontweight="bold", va="center")
+    ax.text(15.5, 49.3, lbl["pc_share_shots"], color="#7f8c8d", fontsize=7.0, fontweight="bold", va="center")
     ax.text(46.5, 49.3, lbl["pc_efg_rank"], color="#7f8c8d", fontsize=7.0, fontweight="bold", va="center", ha="right")
     ax.plot([4.3, 46.8], [48.3, 48.3], color="#d9d2c5", lw=0.8)
 
     for idx, z in enumerate(d["zone_list"]):
         zy = 46.3 - idx * 2.75
-        ax.text(4.5, zy, z["label"], color="#1e2130", fontsize=7.8, fontweight="bold", va="center")
-        ax.add_patch(Rectangle((16.5, zy - 0.55), 14.5, 1.1, facecolor="#ece7de", edgecolor="none"))
-        bw = max(0.3, min(14.5, z["share"] * 14.5 * 1.35)) if z["share"] > 0 else 0
+        ax.text(4.5, zy, z["label"], color="#1e2130", fontsize=7.6, fontweight="bold", va="center")
+        ax.add_patch(Rectangle((15.5, zy - 0.55), 11.5, 1.1, facecolor="#ece7de", edgecolor="none"))
+        bw = max(0.3, min(11.5, z["share"] * 11.5 * 1.35)) if z["share"] > 0 else 0
         if bw > 0:
-            ax.add_patch(Rectangle((16.5, zy - 0.55), bw, 1.1, facecolor=z["bar"], edgecolor="none"))
-        ax.text(31.7, zy, f"{z['share']:.0%}", color="#555", fontsize=7.5, fontweight="bold", va="center")
+            ax.add_patch(Rectangle((15.5, zy - 0.55), bw, 1.1, facecolor=z["bar"], edgecolor="none"))
+        ax.text(27.5, zy, f"{z['share']:.0%}", color="#555", fontsize=7.2, fontweight="bold", va="center")
         efg_t = f"{z['efg']:.0%}" if z["fga"] > 0 else "-"
-        ax.text(43.0, zy, f"{efg_t}  {z['fgm']}/{z['fga']}", color="#1e2130", fontsize=7.5, fontweight="bold", va="center", ha="right")
+        pps_t = f"{2.0 * z['efg']:.2f}" if z["fga"] > 0 else "-"
+        ax.text(43.3, zy, f"{efg_t} · {pps_t}  {z['fgm']}/{z['fga']}", color="#1e2130", fontsize=7.0, fontweight="bold", va="center", ha="right")
         _pill(46.4, zy, _pctl_txt(z["pctl"]), _pctl_color(z["pctl"]), fs=6.8, ha="right")
 
     # Splits 2P / 3P / FT
@@ -932,8 +933,9 @@ def render_player_card(
                 w_pct = max(2, min(100, z["share"] * 100 * 1.4)) if z["share"] > 0 else 0
                 p_bg = _pctl_color(z["pctl"])
                 efg_txt = f"{z['efg']:.0%}" if z["fga"] > 0 else "-"
+                pps_txt = f"{2.0 * z['efg']:.2f}" if z["fga"] > 0 else "-"
                 rows_html += f"""
-                <div style="display:grid; grid-template-columns: 125px 1fr 145px; align-items:center; gap:10px; padding:5px 0; border-bottom:1px solid #ece7de; font-size:13px;">
+                <div style="display:grid; grid-template-columns: 125px 1fr 205px; align-items:center; gap:10px; padding:5px 0; border-bottom:1px solid #ece7de; font-size:13px;">
                     <div style="font-weight:700; color:#1e2130;">{z["label"]}</div>
                     <div style="display:flex; align-items:center; gap:8px;">
                         <div style="flex:1; background:#ece7de; height:12px; border-radius:3px; overflow:hidden;">
@@ -942,7 +944,7 @@ def render_player_card(
                         <span style="min-width:34px; text-align:right; color:#555; font-weight:600;">{z['share']:.0%}</span>
                     </div>
                     <div style="text-align:right; font-weight:600; color:#1e2130;">
-                        {efg_txt} <span style="color:#666; font-weight:400;">{z['fgm']}/{z['fga']}</span>
+                        {efg_txt} <span style="color:#2b7a78; font-weight:700;">({pps_txt})</span> <span style="color:#666; font-weight:400;">{z['fgm']}/{z['fga']}</span>
                         <span style="display:inline-block; background:{p_bg}; color:white; font-weight:700; font-size:11px; padding:1px 6px; border-radius:4px; margin-left:4px;">{_pctl_txt(z['pctl'])}</span>
                     </div>
                 </div>
@@ -950,7 +952,7 @@ def render_player_card(
 
             zones_table_html = f"""
             <div style="background:#faf8f5; padding:10px 12px; border-radius:8px; border:1px solid #e6e0d4;">
-                <div style="display:grid; grid-template-columns: 125px 1fr 145px; gap:10px; font-size:11px; color:#7f8c8d; font-weight:700; padding-bottom:4px; border-bottom:1px solid #d9d2c5;">
+                <div style="display:grid; grid-template-columns: 125px 1fr 205px; gap:10px; font-size:11px; color:#7f8c8d; font-weight:700; padding-bottom:4px; border-bottom:1px solid #d9d2c5;">
                     <div>{t("pc_zone")}</div>
                     <div>{t("pc_share_shots")}</div>
                     <div style="text-align:right;">{t("pc_efg_rank")}</div>
