@@ -869,6 +869,110 @@ def get_filtered_team_stints(team_name, league, season, allowed_opponents_tuple=
         return None, 0, 0
 
     return pd.concat(all_frames, ignore_index=True), n_games, n_ot_games
+@st.cache_data(max_entries=100, ttl=1800, show_spinner=False)
+def load_single_game_lineups(file_path):
+    try:
+        file_path = str(file_path).replace('\\', '/')
+        if not os.path.exists(file_path) and "informes_data" in file_path:
+            file_path = file_path[file_path.find("informes_data"):]
+
+        phase_folder = os.path.dirname(os.path.dirname(file_path))
+        stints_dir = os.path.join(phase_folder, "stints")
+        if not os.path.exists(stints_dir):
+            return None
+
+        raw_name = os.path.basename(file_path)
+        match = re.search(r'(\d+)', raw_name)
+        if not match:
+            return None
+        target_id = str(match.group(1))
+
+        matching_file = None
+        for f in sorted(os.listdir(stints_dir)):
+            if not f.startswith("LINEUPS_") or not f.endswith(".parquet"):
+                continue
+            nums_in_file = re.findall(r'\d+', f)
+            if nums_in_file and target_id == nums_in_file[0]:
+                matching_file = f
+                break
+
+        if not matching_file:
+            return None
+
+        df = pd.read_parquet(os.path.join(stints_dir, matching_file))
+        return df if df is not None and not df.empty else None
+    except Exception:
+        return None
+
+
+@st.cache_data(max_entries=30, ttl=1800, show_spinner=False)
+def get_filtered_team_lineups(team_name, league, season, allowed_opponents_tuple=None, result_filter="All", venue_filter="All"):
+    mask = (df_index['league'] == league) & (df_index['season'] == season) & \
+           ((df_index['t1'] == team_name) | (df_index['t2'] == team_name))
+    games = df_index[mask]
+
+    all_frames = []
+    team_words = get_sig_words(team_name)
+    team_norm = normalize_str(team_name)
+
+    for g_idx, (_, row) in enumerate(games.iterrows()):
+        is_t1 = row['t1'] == team_name
+        if venue_filter == "Home" and not is_t1:
+            continue
+        if venue_filter == "Away" and is_t1:
+            continue
+
+        pts_self = row['pts1'] if is_t1 else row['pts2']
+        pts_opp = row['pts2'] if is_t1 else row['pts1']
+        if result_filter == "Win" and not (pts_self > pts_opp):
+            continue
+        if result_filter == "Loss" and not (pts_self < pts_opp):
+            continue
+
+        opp_team = row['t2'] if is_t1 else row['t1']
+        if allowed_opponents_tuple is not None:
+            opp_words = get_sig_words(opp_team)
+            if not any(len(opp_words & get_sig_words(allowed)) > 0 for allowed in allowed_opponents_tuple):
+                continue
+
+        df_lu = load_single_game_lineups(row['path'])
+        if df_lu is None or df_lu.empty:
+            continue
+
+        lu_teams = df_lu["Team"].dropna().unique().tolist()
+        matched_team = None
+        for lt in lu_teams:
+            if normalize_str(lt) == team_norm:
+                matched_team = lt
+                break
+        if not matched_team:
+            opp_norm = normalize_str(opp_team)
+            for lt in lu_teams:
+                nlt = normalize_str(lt)
+                if (team_norm in nlt or nlt in team_norm) and nlt != opp_norm:
+                    matched_team = lt
+                    break
+        if not matched_team and team_words:
+            best_ov = 0
+            for lt in lu_teams:
+                ov = len(team_words & get_sig_words(lt))
+                if ov > best_ov:
+                    best_ov = ov
+                    matched_team = lt
+
+        if not matched_team:
+            continue
+
+        df_t = df_lu[df_lu["Team"] == matched_team].copy()
+        if df_t.empty:
+            continue
+
+        df_t["Game_Idx"] = g_idx
+        all_frames.append(df_t)
+
+    if not all_frames:
+        return None
+    return pd.concat(all_frames, ignore_index=True)
     
 @st.cache_data(max_entries=40, ttl=3600, show_spinner=False)
 def get_h2h_stats(t1, t2, league, season):
@@ -4294,6 +4398,14 @@ if mode in ["season_agg", "h2h", "boxscores"]:
             result_filter=sel_res_agg,
             venue_filter=sel_ven_agg,
         )
+        df_agg_lineups = get_filtered_team_lineups(
+            rot_team,
+            league,
+            season,
+            allowed_opponents_tuple=cur_allowed,
+            result_filter=sel_res_agg,
+            venue_filter=sel_ven_agg,
+        )
         render_aggregated_rotations_view(
             df_stints=df_agg_stints,
             n_games=n_stint_games,
@@ -4303,6 +4415,7 @@ if mode in ["season_agg", "h2h", "boxscores"]:
             season=season,
             filter_label=filter_suffix.strip(),
             get_team_icon_fn=get_team_icon,
+            df_lineups=df_agg_lineups,
         )
     elif active_tab == "Player Impact":
         st.markdown("---")

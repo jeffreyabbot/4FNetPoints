@@ -1,5 +1,6 @@
 import base64
 import io
+import itertools
 import json
 import re
 import pandas as pd
@@ -938,11 +939,20 @@ def _generate_agg_rotations_pdf_bytes(payload_json):
     return buf.getvalue()
 
 
-def render_aggregated_rotations_view(df_stints, n_games, n_ot_games, team_name, league, season, filter_label, get_team_icon_fn):
+def render_aggregated_rotations_view(df_stints, n_games, n_ot_games, team_name, league, season, filter_label, get_team_icon_fn, df_lineups=None):
     if df_stints is None or df_stints.empty or n_games == 0:
         st.info(t("rot_agg_no_data"))
         return
 
+    tab_rot, tab_lu = st.tabs([t("lu_tab_rot"), t("lu_tab_combos")])
+    with tab_lu:
+        _render_lineups_section(df_lineups, n_games, team_name, league, season, filter_label, get_team_icon_fn)
+
+    with tab_rot:
+        _render_agg_rot_tab(df_stints, n_games, n_ot_games, team_name, league, season, filter_label, get_team_icon_fn)
+
+
+def _render_agg_rot_tab(df_stints, n_games, n_ot_games, team_name, league, season, filter_label, get_team_icon_fn):
     ot_txt = t("rot_agg_ot_note", n_ot=n_ot_games) if n_ot_games > 0 else ""
     st.markdown(f"#### {t('rot_agg_title')}")
     st.caption(t("rot_agg_sub", n_games=n_games, ot_txt=ot_txt))
@@ -1177,4 +1187,386 @@ def render_aggregated_rotations_view(df_stints, n_games, n_ot_games, team_name, 
                 mime="application/pdf",
                 use_container_width=True,
                 key=f"agg_rot_dl_pdf_{team_name}",
+            )
+_LU_SUM_COLS = [
+    "Plus_Minus", "Pts_For", "Pts_Against",
+    "Lineup_Total_NP", "Lineup_Shooting", "Lineup_TOV", "Lineup_ORB", "Lineup_FT",
+    "FGA_Off", "FGM_Off", "F3A_Off", "F3M_Off", "FTA_Off", "FTM_Off", "ORB_Off", "DRB_Off", "TOV_Off",
+    "FGA_Def", "FGM_Def", "F3A_Def", "F3M_Def", "FTA_Def", "FTM_Def", "ORB_Def", "DRB_Def", "TOV_Def",
+]
+
+
+def _finalize_lu_metrics(acc, total_team_min):
+    mins = acc["MIN"]
+    poss_off = acc["FGA_Off"] + 0.44 * acc["FTA_Off"] - acc["ORB_Off"] + acc["TOV_Off"]
+    poss_def = acc["FGA_Def"] + 0.44 * acc["FTA_Def"] - acc["ORB_Def"] + acc["TOV_Def"]
+    off_rtg = (100.0 * acc["Pts_For"] / poss_off) if poss_off > 0.5 else 0.0
+    def_rtg = (100.0 * acc["Pts_Against"] / poss_def) if poss_def > 0.5 else 0.0
+    tov_den = acc["FGA_Off"] + 0.44 * acc["FTA_Off"] + acc["TOV_Off"]
+    orb_den = acc["ORB_Off"] + acc["DRB_Def"]
+    return {
+        "GP": len(acc["games"]),
+        "MIN": mins,
+        "Min_Pct": (mins / total_team_min) if total_team_min > 0 else 0.0,
+        "Plus_Minus": acc["Plus_Minus"],
+        "Off_Rtg": off_rtg,
+        "Def_Rtg": def_rtg,
+        "Net_Rtg": off_rtg - def_rtg,
+        "eFG%": ((acc["FGM_Off"] + 0.5 * acc["F3M_Off"]) / acc["FGA_Off"]) if acc["FGA_Off"] > 0 else 0.0,
+        "Opp_eFG%": ((acc["FGM_Def"] + 0.5 * acc["F3M_Def"]) / acc["FGA_Def"]) if acc["FGA_Def"] > 0 else 0.0,
+        "TO%": (acc["TOV_Off"] / tov_den) if tov_den > 0 else 0.0,
+        "ORB%": (acc["ORB_Off"] / orb_den) if orb_den > 0 else 0.0,
+        "NP_40": (acc["Lineup_Total_NP"] / mins * 40.0) if mins > 0.1 else 0.0,
+        "Shoot_40": (acc["Lineup_Shooting"] / mins * 40.0) if mins > 0.1 else 0.0,
+        "TOV_40": (acc["Lineup_TOV"] / mins * 40.0) if mins > 0.1 else 0.0,
+        "ORB_40": (acc["Lineup_ORB"] / mins * 40.0) if mins > 0.1 else 0.0,
+        "FT_40": (acc["Lineup_FT"] / mins * 40.0) if mins > 0.1 else 0.0,
+    }
+
+
+def _aggregate_combos(df_lu, combo_size):
+    df_5 = df_lu[df_lu["Num_Players"] == 5].copy()
+    if df_5.empty:
+        return pd.DataFrame()
+    df_5["_dur"] = df_5["End_Min"] - df_5["Start_Min"]
+    df_5 = df_5[df_5["_dur"] > 0.01]
+    total_team_min = float(df_5["_dur"].sum())
+
+    buckets = {}
+    for _, r in df_5.iterrows():
+        players = [p.strip() for p in str(r["Lineup"]).split("|") if p.strip()]
+        if len(players) < combo_size:
+            continue
+        dur = float(r["_dur"])
+        g_id = int(r["Game_Idx"])
+        for comb in itertools.combinations(players, combo_size):
+            b = buckets.get(comb)
+            if b is None:
+                b = {"MIN": 0.0, "games": set()}
+                for c in _LU_SUM_COLS:
+                    b[c] = 0.0
+                buckets[comb] = b
+            b["MIN"] += dur
+            b["games"].add(g_id)
+            for c in _LU_SUM_COLS:
+                b[c] += float(r[c])
+
+    out = []
+    for comb, acc in buckets.items():
+        row_m = _finalize_lu_metrics(acc, total_team_min)
+        row_m["Combo"] = " + ".join(comb)
+        out.append(row_m)
+    return pd.DataFrame(out)
+
+
+def _compute_on_off(df_lu):
+    df_v = df_lu.copy()
+    df_v["_dur"] = df_v["End_Min"] - df_v["Start_Min"]
+    df_v = df_v[df_v["_dur"] > 0.01]
+    if df_v.empty:
+        return pd.DataFrame()
+
+    tot = {"MIN": float(df_v["_dur"].sum()), "games": set(df_v["Game_Idx"].astype(int).tolist())}
+    for c in _LU_SUM_COLS:
+        tot[c] = float(df_v[c].sum())
+
+    on_buckets = {}
+    for _, r in df_v.iterrows():
+        players = [p.strip() for p in str(r["Lineup"]).split("|") if p.strip()]
+        dur = float(r["_dur"])
+        g_id = int(r["Game_Idx"])
+        for p in players:
+            b = on_buckets.get(p)
+            if b is None:
+                b = {"MIN": 0.0, "games": set()}
+                for c in _LU_SUM_COLS:
+                    b[c] = 0.0
+                on_buckets[p] = b
+            b["MIN"] += dur
+            b["games"].add(g_id)
+            for c in _LU_SUM_COLS:
+                b[c] += float(r[c])
+
+    rows = []
+    for p, on_acc in on_buckets.items():
+        off_acc = {"MIN": max(0.0, tot["MIN"] - on_acc["MIN"]), "games": tot["games"]}
+        for c in _LU_SUM_COLS:
+            off_acc[c] = tot[c] - on_acc[c]
+
+        m_on = _finalize_lu_metrics(on_acc, tot["MIN"])
+        m_off = _finalize_lu_metrics(off_acc, tot["MIN"])
+        has_off = off_acc["MIN"] >= 1.0
+
+        rows.append({
+            "Player": p,
+            "GP": m_on["GP"],
+            "MIN_On": m_on["MIN"],
+            "MIN_Off": m_off["MIN"],
+            "Net_On": m_on["Net_Rtg"],
+            "Net_Off": m_off["Net_Rtg"] if has_off else 0.0,
+            "Diff_Net": (m_on["Net_Rtg"] - m_off["Net_Rtg"]) if has_off else 0.0,
+            "eFG_On": m_on["eFG%"],
+            "eFG_Off": m_off["eFG%"] if has_off else 0.0,
+            "Opp_eFG_On": m_on["Opp_eFG%"],
+            "Opp_eFG_Off": m_off["Opp_eFG%"] if has_off else 0.0,
+            "NP_On": m_on["NP_40"],
+            "NP_Off": m_off["NP_40"] if has_off else 0.0,
+            "Diff_NP": (m_on["NP_40"] - m_off["NP_40"]) if has_off else 0.0,
+        })
+    return pd.DataFrame(rows)
+
+
+@st.cache_data(max_entries=10, ttl=600, show_spinner=False)
+def _generate_lineups_pdf_bytes(payload_json):
+    d = json.loads(payload_json)
+    fig = Figure(figsize=(11.0, 14.5), dpi=150, facecolor="#f4f1ea")
+    ax = fig.add_axes([0.0, 0.0, 1.0, 1.0])
+    ax.set_xlim(0, 100)
+    ax.set_ylim(0, 100)
+    ax.axis("off")
+
+    def _pill(x, y, txt, bg, fg="white", fs=7.8, ha="left"):
+        ax.text(x, y, txt, color=fg, fontsize=fs, fontweight="bold", ha=ha, va="center",
+                bbox=dict(boxstyle="round,pad=0.28", facecolor=bg, edgecolor="none"))
+
+    _pill(3.5, 96.2, f"{d['league'].upper()} {d['season']}", "#e66c2c", fs=8.0)
+    if d.get("filter_label"):
+        _pill(17.5, 96.2, d["filter_label"], "#2b7a78", fs=7.5)
+    _pill(96.5, 96.2, d["games_badge"], "#1e2130", fs=8.0, ha="right")
+
+    if d.get("logo"):
+        try:
+            b64_data = d["logo"].split(",", 1)[-1]
+            img = Image.open(io.BytesIO(base64.b64decode(b64_data))).convert("RGBA")
+            ax.add_artist(AnnotationBbox(OffsetImage(img, zoom=min(42.0 / max(img.size), 0.70)), (6.0, 91.6), frameon=False))
+        except Exception:
+            pass
+
+    ax.text(10.0, 92.6, f"{d['team']} — {d['title']}", color="#1e2130", fontsize=16.0, fontweight="bold", va="center")
+    ax.text(10.0, 90.2, d["subtitle"], color="#555", fontsize=8.3, va="center")
+
+    def _draw_combo_panel(title, rows, y_top, y_bot, max_rows):
+        ax.text(3.5, y_top + 1.2, title, color="#1e2130", fontsize=10.2, fontweight="bold", va="center")
+        ax.add_patch(FancyBboxPatch((3.5, y_bot), 93.0, y_top - y_bot,
+                                    boxstyle="round,pad=0.2,rounding_size=0.8",
+                                    facecolor="#faf8f5", edgecolor="#ded8cc", lw=0.9))
+        xs = [4.8, 52.0, 58.0, 64.5, 71.0, 77.5, 84.0, 90.0, 95.5]
+        hdrs = [d["lbl_combo"], "PJ", "MIN", "+/-", "Off", "Def", "Net", "eFG%", "NP/40"]
+        hy = y_top - 1.4
+        for hx, ht in zip(xs, hdrs):
+            ax.text(hx, hy, ht, color="#7f8c8d", fontsize=7.0, fontweight="bold", ha="left" if hx < 10 else "right", va="center")
+        ax.plot([4.3, 95.7], [hy - 1.0, hy - 1.0], color="#d9d2c5", lw=0.8)
+
+        step = (hy - 1.8 - y_bot) / max(1, max_rows)
+        for idx, r in enumerate(rows[:max_rows]):
+            ry = hy - 2.0 - idx * step
+            vals = [
+                r["Combo"][:46], str(r["GP"]), f"{r['MIN']:.1f}", f"{r['Plus_Minus']:+.0f}",
+                f"{r['Off_Rtg']:.1f}", f"{r['Def_Rtg']:.1f}", f"{r['Net_Rtg']:+.1f}",
+                f"{r['eFG%']:.1%}", f"{r['NP_40']:+.1f}",
+            ]
+            for px, pv in zip(xs, vals):
+                col = "#1e2130"
+                if px in (64.5, 84.0, 95.5):
+                    nv = float(pv)
+                    col = "#2e8b57" if nv > 0.2 else ("#c0392b" if nv < -0.2 else "#1e2130")
+                ax.text(px, ry, pv, color=col, fontsize=7.0, fontweight="bold" if px < 10 or px in (64.5, 84.0, 95.5) else "normal",
+                        ha="left" if px < 10 else "right", va="center")
+
+    _draw_combo_panel(d["lbl_top5"], d["top5"], y_top=86.2, y_bot=61.0, max_rows=9)
+    _draw_combo_panel(d["lbl_top2"], d["top2"], y_top=57.2, y_bot=33.0, max_rows=9)
+
+    # Panel On / Off
+    ax.text(3.5, 30.4, d["lbl_onoff"], color="#1e2130", fontsize=10.2, fontweight="bold", va="center")
+    ax.add_patch(FancyBboxPatch((3.5, 3.6), 93.0, 25.4,
+                                boxstyle="round,pad=0.2,rounding_size=0.8",
+                                facecolor="#faf8f5", edgecolor="#ded8cc", lw=0.9))
+    oxs = [4.8, 30.0, 38.0, 47.0, 56.0, 65.5, 75.5, 85.5, 95.5]
+    ohdrs = [d["lbl_player"], "MIN On", "MIN Off", "Net ON", "Net OFF", "Diff Net", "NP ON", "NP OFF", "Diff NP"]
+    ohy = 27.6
+    for hx, ht in zip(oxs, ohdrs):
+        ax.text(hx, ohy, ht, color="#7f8c8d", fontsize=6.9, fontweight="bold", ha="left" if hx < 10 else "right", va="center")
+    ax.plot([4.3, 95.7], [26.6, 26.6], color="#d9d2c5", lw=0.8)
+
+    for idx, r in enumerate(d["onoff"][:12]):
+        ry = 25.1 - idx * 1.78
+        vals = [
+            r["Player"][:22], f"{r['MIN_On']:.1f}", f"{r['MIN_Off']:.1f}",
+            f"{r['Net_On']:+.1f}", f"{r['Net_Off']:+.1f}", f"{r['Diff_Net']:+.1f}",
+            f"{r['NP_On']:+.1f}", f"{r['NP_Off']:+.1f}", f"{r['Diff_NP']:+.1f}",
+        ]
+        for px, pv in zip(oxs, vals):
+            col = "#1e2130"
+            if px in (65.5, 95.5):
+                nv = float(pv)
+                col = "#2e8b57" if nv > 0.2 else ("#c0392b" if nv < -0.2 else "#1e2130")
+            ax.text(px, ry, pv, color=col, fontsize=7.0, fontweight="bold" if px < 10 or px in (65.5, 95.5) else "normal",
+                    ha="left" if px < 10 else "right", va="center")
+
+    ax.text(50.0, 1.4, f"4Factors Net Points · {d['team']} ({d['league']} {d['season']})", color="#7f8c8d", fontsize=7.5, ha="center", va="center")
+    buf = io.BytesIO()
+    fig.savefig(buf, format="pdf", facecolor=fig.get_facecolor())
+    fig.clf()
+    return buf.getvalue()
+
+
+def _render_lineups_section(df_lineups, n_games, team_name, league, season, filter_label, get_team_icon_fn):
+    if df_lineups is None or df_lineups.empty:
+        st.info(t("lu_no_data"))
+        return
+
+    c1, c2, c3 = st.columns([1.4, 1.0, 1.2])
+    with c1:
+        view_type = st.radio(
+            t("lu_view_type"),
+            ["5man", "2man", "3man", "onoff"],
+            format_func=lambda k: {"5man": t("lu_v_5"), "2man": t("lu_v_2"), "3man": t("lu_v_3"), "onoff": t("lu_v_onoff")}[k],
+            horizontal=True,
+            key=f"lu_view_type_{team_name}",
+        )
+
+    if view_type in ("5man", "2man", "3man"):
+        sz = {"5man": 5, "2man": 2, "3man": 3}[view_type]
+        df_c = _aggregate_combos(df_lineups, sz)
+        if df_c.empty:
+            st.info(t("lu_no_data"))
+            return
+
+        max_m = max(1, int(df_c["MIN"].max()))
+        def_m = min(max_m, 8 if sz == 5 else (20 if sz == 2 else 12))
+        with c2:
+            min_mins = st.number_input(t("lu_min_mins"), min_value=1, max_value=max_m, value=def_m, step=1, key=f"lu_minm_{team_name}_{sz}")
+        with c3:
+            sort_col = st.selectbox(
+                t("lu_sort_by"),
+                ["MIN", "Net_Rtg", "Plus_Minus", "NP_40", "Off_Rtg", "Def_Rtg", "eFG%"],
+                format_func=lambda x: {"MIN": t("lu_col_min"), "Net_Rtg": t("lu_col_net_rtg"), "Plus_Minus": "+/-", "NP_40": t("lu_col_np40"), "Off_Rtg": t("lu_col_off_rtg"), "Def_Rtg": t("lu_col_def_rtg"), "eFG%": "eFG%"}[x],
+                key=f"lu_sort_{team_name}_{sz}",
+            )
+
+        df_show = df_c[df_c["MIN"] >= min_mins].copy()
+        if df_show.empty:
+            df_show = df_c.copy()
+        df_show = df_show.sort_values(sort_col, ascending=(sort_col == "Def_Rtg")).head(40).copy()
+        df_show.insert(0, "Pos", range(1, len(df_show) + 1))
+
+        cols = ["Pos", "Combo", "GP", "MIN", "Min_Pct", "Plus_Minus", "Off_Rtg", "Def_Rtg", "Net_Rtg", "eFG%", "Opp_eFG%", "TO%", "ORB%", "NP_40", "Shoot_40", "TOV_40", "ORB_40", "FT_40"]
+        fmt = {
+            "Pos": "{:.0f}", "GP": "{:.0f}", "MIN": "{:.1f}", "Min_Pct": "{:.1%}", "Plus_Minus": "{:+.0f}",
+            "Off_Rtg": "{:.1f}", "Def_Rtg": "{:.1f}", "Net_Rtg": "{:+.1f}",
+            "eFG%": "{:.1%}", "Opp_eFG%": "{:.1%}", "TO%": "{:.1%}", "ORB%": "{:.1%}",
+            "NP_40": "{:+.1f}", "Shoot_40": "{:+.1f}", "TOV_40": "{:+.1f}", "ORB_40": "{:+.1f}", "FT_40": "{:+.1f}",
+        }
+        styler = df_show[cols].style.format(fmt).map(
+            lambda v: "color: #2e8b57; font-weight: bold;" if isinstance(v, (int, float)) and v > 0.2 else ("color: #c0392b; font-weight: bold;" if isinstance(v, (int, float)) and v < -0.2 else ""),
+            subset=["Plus_Minus", "Net_Rtg", "NP_40"],
+        )
+        cfg = {
+            "Pos": st.column_config.NumberColumn("Pos", width="small"),
+            "Combo": st.column_config.TextColumn(t("lu_col_combo"), width="large"),
+            "GP": st.column_config.NumberColumn("PJ", width="small"),
+            "MIN": st.column_config.NumberColumn(t("lu_col_min"), width="small"),
+            "Min_Pct": st.column_config.NumberColumn(t("lu_col_min_pct"), width="small"),
+            "Plus_Minus": st.column_config.NumberColumn("+/-", width="small"),
+            "Off_Rtg": st.column_config.NumberColumn(t("lu_col_off_rtg"), width="small"),
+            "Def_Rtg": st.column_config.NumberColumn(t("lu_col_def_rtg"), width="small"),
+            "Net_Rtg": st.column_config.NumberColumn(t("lu_col_net_rtg"), width="small"),
+            "NP_40": st.column_config.NumberColumn(t("lu_col_np40"), width="small"),
+            "Shoot_40": st.column_config.NumberColumn(f"{t('factor_Shooting')} /40", width="small"),
+            "TOV_40": st.column_config.NumberColumn(f"{t('factor_Turnovers')} /40", width="small"),
+            "ORB_40": st.column_config.NumberColumn(f"{t('factor_Rebounding')} /40", width="small"),
+            "FT_40": st.column_config.NumberColumn(f"{t('factor_Free Throws')} /40", width="small"),
+        }
+        st.dataframe(styler, hide_index=True, use_container_width=False, height=(len(df_show) * 36) + 45, column_config=cfg)
+
+    else:
+        df_oo = _compute_on_off(df_lineups)
+        if df_oo.empty:
+            st.info(t("lu_no_data"))
+            return
+
+        max_m = max(1, int(df_oo["MIN_On"].max()))
+        with c2:
+            min_on = st.number_input(t("lu_min_on_mins"), min_value=1, max_value=max_m, value=min(20, max_m), step=1, key=f"lu_minon_{team_name}")
+        with c3:
+            sort_oo = st.selectbox(
+                t("lu_sort_by"),
+                ["Diff_Net", "Diff_NP", "MIN_On", "Net_On"],
+                format_func=lambda x: {"Diff_Net": t("lu_col_diff_net"), "Diff_NP": t("lu_col_diff_np"), "MIN_On": t("lu_col_min_on"), "Net_On": t("lu_col_net_on")}[x],
+                key=f"lu_sort_oo_{team_name}",
+            )
+
+        df_show = df_oo[df_oo["MIN_On"] >= min_on].copy()
+        if df_show.empty:
+            df_show = df_oo.copy()
+        df_show = df_show.sort_values(sort_oo, ascending=False).copy()
+
+        cols = ["Player", "GP", "MIN_On", "MIN_Off", "Net_On", "Net_Off", "Diff_Net", "eFG_On", "eFG_Off", "Opp_eFG_On", "Opp_eFG_Off", "NP_On", "NP_Off", "Diff_NP"]
+        fmt = {
+            "GP": "{:.0f}", "MIN_On": "{:.1f}", "MIN_Off": "{:.1f}",
+            "Net_On": "{:+.1f}", "Net_Off": "{:+.1f}", "Diff_Net": "{:+.1f}",
+            "eFG_On": "{:.1%}", "eFG_Off": "{:.1%}", "Opp_eFG_On": "{:.1%}", "Opp_eFG_Off": "{:.1%}",
+            "NP_On": "{:+.1f}", "NP_Off": "{:+.1f}", "Diff_NP": "{:+.1f}",
+        }
+        styler = df_show[cols].style.format(fmt).map(
+            lambda v: "color: #2e8b57; font-weight: bold;" if isinstance(v, (int, float)) and v > 0.2 else ("color: #c0392b; font-weight: bold;" if isinstance(v, (int, float)) and v < -0.2 else ""),
+            subset=["Diff_Net", "Diff_NP"],
+        )
+        cfg = {
+            "Player": st.column_config.TextColumn(t("col_player"), width="medium"),
+            "GP": st.column_config.NumberColumn("PJ", width="small"),
+            "MIN_On": st.column_config.NumberColumn(t("lu_col_min_on"), width="small"),
+            "MIN_Off": st.column_config.NumberColumn(t("lu_col_min_off"), width="small"),
+            "Net_On": st.column_config.NumberColumn(t("lu_col_net_on"), width="small"),
+            "Net_Off": st.column_config.NumberColumn(t("lu_col_net_off"), width="small"),
+            "Diff_Net": st.column_config.NumberColumn(t("lu_col_diff_net"), width="small"),
+            "eFG_On": st.column_config.NumberColumn(t("lu_col_efg_on"), width="small"),
+            "eFG_Off": st.column_config.NumberColumn(t("lu_col_efg_off"), width="small"),
+            "NP_On": st.column_config.NumberColumn(t("lu_col_np_on"), width="small"),
+            "NP_Off": st.column_config.NumberColumn(t("lu_col_np_off"), width="small"),
+            "Diff_NP": st.column_config.NumberColumn(t("lu_col_diff_np"), width="small"),
+        }
+        st.dataframe(styler, hide_index=True, use_container_width=False, height=(len(df_show) * 36) + 45, column_config=cfg)
+
+    # --- EXPORTAR QUINTETS I ON/OFF A PDF ---
+    df5_all = _aggregate_combos(df_lineups, 5)
+    df2_all = _aggregate_combos(df_lineups, 2)
+    dfoo_all = _compute_on_off(df_lineups)
+
+    top5 = df5_all.sort_values("MIN", ascending=False).head(9).to_dict("records") if not df5_all.empty else []
+    top2 = df2_all.sort_values("MIN", ascending=False).head(9).to_dict("records") if not df2_all.empty else []
+    onoff_pdf = dfoo_all.sort_values("Diff_Net", ascending=False).head(12).to_dict("records") if not dfoo_all.empty else []
+
+    lu_payload = {
+        "league": league, "season": season, "team": team_name,
+        "logo": get_team_icon_fn(team_name, league),
+        "filter_label": filter_label,
+        "games_badge": f"{n_games} {t('pc_games')}",
+        "title": t("lu_pdf_title"),
+        "subtitle": f"{t('lu_pdf_top5')} · {t('lu_pdf_top2')} · {t('lu_pdf_onoff')}",
+        "lbl_top5": t("lu_pdf_top5"), "lbl_top2": t("lu_pdf_top2"), "lbl_onoff": t("lu_pdf_onoff"),
+        "lbl_combo": t("lu_col_combo"), "lbl_player": t("col_player"),
+        "top5": top5, "top2": top2, "onoff": onoff_pdf,
+    }
+    lu_sig = f"{league}_{season}_{team_name}_{filter_label}_{n_games}_{st.session_state.get('lang', 'CA')}"
+    safe_fname = re.sub(r"[^A-Za-z0-9_-]+", "_", f"Quintets_OnOff_{team_name}_{league}_{season}").strip("_")
+
+    st.markdown("---")
+    c_dl1, c_dl2, c_dl3 = st.columns([1, 1, 1])
+    with c_dl2:
+        if st.button(t("lu_prep_pdf"), use_container_width=True, key=f"lu_prep_pdf_{team_name}"):
+            st.session_state["lu_pdf_ready"] = {
+                "sig": lu_sig,
+                "bytes": _generate_lineups_pdf_bytes(json.dumps(lu_payload, sort_keys=True)),
+                "fname": f"{safe_fname}.pdf",
+            }
+        ready_lu = st.session_state.get("lu_pdf_ready")
+        if ready_lu and ready_lu["sig"] == lu_sig:
+            st.download_button(
+                label=t("lu_dl_pdf"),
+                data=ready_lu["bytes"],
+                file_name=ready_lu["fname"],
+                mime="application/pdf",
+                use_container_width=True,
+                key=f"lu_dl_pdf_{team_name}",
             )
