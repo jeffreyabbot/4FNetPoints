@@ -282,14 +282,16 @@ def build_percentile_radar(axes_labels, player_pctls):
 
 
 def render_reliability_expander(gp, is_team=True):
-    j = t("rel_j")
-    with st.expander(t("rel_expander_title", j=j, gp=gp), expanded=False):
+    unit = t("rel_unit_sg") if gp == 1 else t("rel_unit_pl")
+    unit_pl = t("rel_unit_pl").lower()
+    sample_lbl = f"{gp} {unit}"
+    with st.expander(t("rel_expander_title", sample=sample_lbl), expanded=False):
         if gp < 7:
-            st.warning(t("rel_verdict_low", j=j, gp=gp))
+            st.warning(t("rel_verdict_low", sample=sample_lbl))
         elif gp < 15:
-            st.info(t("rel_verdict_mid", j=j, gp=gp))
+            st.info(t("rel_verdict_mid", sample=sample_lbl))
         else:
-            st.success(t("rel_verdict_high", j=j, gp=gp))
+            st.success(t("rel_verdict_high", sample=sample_lbl))
 
         st.markdown(t("rel_arrow_note"))
 
@@ -341,14 +343,14 @@ def render_reliability_expander(gp, is_team=True):
                 y=y_c, x=x65, orientation="h", name=c_lbl,
                 marker_color=c_dark, legendgroup=cat_key,
                 showlegend=(cat_key not in shown_cats),
-                hovertemplate=f"%{{y}}<br>65%: {j}%{{x}}<extra></extra>",
+                hovertemplate=f"%{{y}}<br>65%: %{{x}} {unit_pl}<extra></extra>",
             ))
             fig.add_trace(go.Bar(
                 y=y_c, x=x_diff, orientation="h", name=c_lbl,
                 marker_color=c_light, legendgroup=cat_key,
                 showlegend=False,
                 customdata=[r[2] for r in cat_rows],
-                hovertemplate=f"%{{y}}<br>85%: {j}%{{customdata}}<extra></extra>",
+                hovertemplate=f"%{{y}}<br>85%: %{{customdata}} {unit_pl}<extra></extra>",
             ))
             shown_cats.add(cat_key)
 
@@ -356,7 +358,7 @@ def render_reliability_expander(gp, is_team=True):
             y=[r[0] for r in rows],
             x=[r[2] + 0.6 for r in rows],
             mode="text",
-            text=[f"<b>{j}{r[1]}</b> <span style='color:#888'>· {j}{r[2]}</span>" for r in rows],
+            text=[f"<b>{r[1]}</b> <span style='color:#888'>· {r[2]}</span>" for r in rows],
             textposition="middle right",
             textfont=dict(size=11, color="#1e2130"),
             showlegend=False,
@@ -365,15 +367,15 @@ def render_reliability_expander(gp, is_team=True):
 
         fig.add_vline(
             x=gp, line_dash="dash", line_color="#1e2130", line_width=1.8,
-            annotation_text=f"<b>{j}{gp}</b>", annotation_position="top",
+            annotation_text=f"<b>{sample_lbl}</b>", annotation_position="top",
         )
 
         x_max = max(35, gp + 5)
         fig.update_layout(
             barmode="stack",
-            title=dict(text=f"<b>{t('rel_chart_title')}</b><br><span style='font-size:11px;color:#666'>{t('rel_chart_sub', j=j, gp=gp)}</span>", x=0.0, font=dict(size=14)),
+            title=dict(text=f"<b>{t('rel_chart_title')}</b><br><span style='font-size:11px;color:#666'>{t('rel_chart_sub', sample=sample_lbl)}</span>", x=0.0, font=dict(size=14)),
             yaxis=dict(categoryorder="array", categoryarray=[r[0] for r in rows][::-1], showgrid=False),
-            xaxis=dict(range=[0, x_max], tickvals=[0, 10, 20, 30], ticktext=[f"{j}0", f"{j}10", f"{j}20", f"{j}30"], showgrid=True, gridcolor="#eee"),
+            xaxis=dict(range=[0, x_max], tickvals=[0, 10, 20, 30], ticktext=["0", "10", "20", "30"], showgrid=True, gridcolor="#eee"),
             legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1.0),
             height=410,
             margin=dict(l=180, r=65, t=75, b=35),
@@ -411,6 +413,8 @@ def build_player_figure(d):
     _card(2.5, 86.2, 95.0, 11.4, fc="#faf8f5")
     _pill(4.2, 95.2, f"{d['league'].upper()} {d['season']}", "#e66c2c", fs=8.0, ha="left")
     ax.text(17.5, 95.2, lbl["pc_badge"], color="#7f8c8d", fontsize=8.0, fontweight="bold", va="center")
+    if lbl.get("filter_tag"):
+        _pill(31.5, 95.2, lbl["filter_tag"], "#1e2130", fs=7.5, ha="left")
     ax.text(
         4.2, 92.0, d["player"], color="white", fontsize=17, fontweight="bold", va="center",
         bbox=dict(boxstyle="square,pad=0.35", facecolor="#1e2130", edgecolor="none"),
@@ -650,6 +654,7 @@ def render_player_card(
     lg_effic,
     lg_orb_pct,
     get_player_prev5_fn=None,
+    get_filtered_player_fn=None,
 ):
     if df_league_classic is None or df_league_classic.empty:
         st.warning(t("pc_no_data"))
@@ -669,7 +674,7 @@ def render_player_card(
 
     st.caption(t("pc_click_hint"))
 
-    c_sel1, c_sel2, c_sel3 = st.columns([2, 2, 1])
+    c_sel1, c_sel2, c_sel3, c_sel4, c_sel5 = st.columns([2, 2, 1.1, 1.1, 0.9])
 
     if "pending_pc_team" in st.session_state:
         pt = st.session_state.pop("pending_pc_team")
@@ -703,9 +708,23 @@ def render_player_card(
     with c_sel2:
         sel_player = st.selectbox(t("pc_select_player"), players_in_team, key="pc_player_box")
 
+    with c_sel3:
+        res_map = {"All": t("flt_all"), "Win": t("flt_wins"), "Loss": t("flt_losses")}
+        sel_res_pc = st.selectbox(
+            t("flt_result"), ["All", "Win", "Loss"],
+            format_func=lambda x: res_map[x], key="pc_res_box",
+        )
+
+    with c_sel4:
+        ven_map = {"All": t("flt_all"), "Home": t("flt_home"), "Away": t("flt_away")}
+        sel_ven_pc = st.selectbox(
+            t("flt_venue"), ["All", "Home", "Away"],
+            format_func=lambda x: ven_map[x], key="pc_ven_box",
+        )
+
     max_gp_league = int(pd.to_numeric(df_league_classic.get("GP", 1), errors="coerce").max() or 1)
     default_min_gp = min(5, max(1, max_gp_league // 3))
-    with c_sel3:
+    with c_sel5:
         min_gp_pool = st.number_input(
             t("pc_min_gp_pool"),
             min_value=1,
@@ -733,7 +752,26 @@ def render_player_card(
     except Exception:
         pass
 
-    row_c = df_team_c[df_team_c[p_col_c] == sel_player].iloc[0]
+    is_filtered = (sel_res_pc != "All") or (sel_ven_pc != "All")
+    flt_parts = []
+    if sel_res_pc != "All":
+        flt_parts.append(res_map[sel_res_pc].upper())
+    if sel_ven_pc != "All":
+        flt_parts.append(ven_map[sel_ven_pc].upper())
+    filter_tag_str = " · ".join(flt_parts)
+
+    flt_p = None
+    if is_filtered and get_filtered_player_fn:
+        flt_p = get_filtered_player_fn(sel_player, sel_team, league, season, result_filter=sel_res_pc, venue_filter=sel_ven_pc)
+        if flt_p is None:
+            st.info(t("flt_no_games_team", team=sel_player))
+            return
+        row_c = flt_p["row_c"]
+        prev5 = None
+    else:
+        row_c = df_team_c[df_team_c[p_col_c] == sel_player].iloc[0]
+        prev5 = get_player_prev5_fn(sel_player, sel_team, league, season) if get_player_prev5_fn else None
+
     gp = max(1, int(round(_safe_float(row_c.get("GP", 1), 1.0))))
     mpg = _safe_float(row_c.get("MIN", 0))
 
@@ -742,8 +780,6 @@ def render_player_card(
     df_pool = df_pool[df_pool["GP"] >= min_gp_pool].copy()
     if df_pool.empty:
         df_pool = df_league_classic.copy()
-
-    prev5 = get_player_prev5_fn(sel_player, sel_team, league, season) if get_player_prev5_fn else None
 
     f2m_g, f2a_g = _safe_float(row_c.get("F2M", 0)), _safe_float(row_c.get("F2A", 0))
     f3m_g, f3a_g = _safe_float(row_c.get("F3M", 0)), _safe_float(row_c.get("F3A", 0))
@@ -840,13 +876,16 @@ def render_player_card(
     row_np = None
     df_np_pool = pd.DataFrame()
     if df_league_net is not None and not df_league_net.empty:
-        p_col_n = next((c for c in df_league_net.columns if c.upper() == "PLAYER"), "Player")
-        df_np_team = df_league_net[df_league_net["Team_Name"] == sel_team]
-        matches_np = df_np_team[df_np_team[p_col_n].apply(lambda x: robust_match_fn(x, sel_player))]
-        if matches_np.empty:
-            matches_np = df_league_net[df_league_net[p_col_n].apply(lambda x: robust_match_fn(x, sel_player))]
-        if not matches_np.empty:
-            row_np = matches_np.iloc[0]
+        if flt_p is not None:
+            row_np = flt_p["row_np"]
+        else:
+            p_col_n = next((c for c in df_league_net.columns if c.upper() == "PLAYER"), "Player")
+            df_np_team = df_league_net[df_league_net["Team_Name"] == sel_team]
+            matches_np = df_np_team[df_np_team[p_col_n].apply(lambda x: robust_match_fn(x, sel_player))]
+            if matches_np.empty:
+                matches_np = df_league_net[df_league_net[p_col_n].apply(lambda x: robust_match_fn(x, sel_player))]
+            if not matches_np.empty:
+                row_np = matches_np.iloc[0]
 
         df_np_pool = df_league_net.copy()
         if "GP" in df_np_pool.columns:
@@ -893,6 +932,10 @@ def render_player_card(
         f'<span style="display:inline-block; background:#2b7a78; color:white; font-size:12px; font-weight:600; padding:3px 10px; border-radius:4px; margin-right:6px; margin-top:6px;">{tg}</span>'
         for tg in tags
     )
+    flt_pill_html = (
+        f'<span style="background:#1e2130; color:white; font-weight:800; font-size:11px; padding:3px 9px; border-radius:4px; letter-spacing:0.6px;">{filter_tag_str}</span>'
+        if filter_tag_str else ""
+    )
 
     header_html = f"""
     <div style="box-sizing:border-box; width:100%; background:#faf8f5; border:1px solid #e2ddd3; border-radius:12px; padding:16px 22px; margin-bottom:14px;">
@@ -901,6 +944,7 @@ def render_player_card(
                 <div style="display:flex; align-items:center; gap:10px; margin-bottom:8px;">
                     <span style="background:#e66c2c; color:white; font-weight:800; font-size:12px; padding:3px 10px; border-radius:4px; letter-spacing:0.6px;">{league.upper()} {season}</span>
                     <span style="color:#7f8c8d; font-weight:700; font-size:12px; letter-spacing:1px;">{t("pc_badge")}</span>
+                    {flt_pill_html}
                 </div>
                 <div style="display:inline-block; background:#1e2130; color:white; font-size:26px; font-weight:800; padding:6px 16px; border-radius:4px; line-height:1.15;">
                     {sel_player}
@@ -917,6 +961,11 @@ def render_player_card(
     </div>
     """
     st.html(header_html)
+
+    low_sample_note = ""
+    if gp < 5:
+        st.warning(t("flt_low_sample_warn", gp=gp))
+        low_sample_note = t("flt_low_sample_pdf", gp=gp)
 
     # --- COS PRINCIPAL EN 2 COLUMNES ---
     left_col, right_col = st.columns([1.05, 1.0], gap="medium")
@@ -1186,6 +1235,8 @@ def render_player_card(
             "off_np_lbl": col_label("Off_NP"), "def_np_lbl": col_label("Def_NP"),
             "zone_rim": t("zone_rim"), "zone_paint": t("zone_paint"), "zone_mr": t("zone_mr"),
             "zone_cor3": t("zone_cor3"), "zone_atb3": t("zone_atb3"),
+            "filter_tag": filter_tag_str,
+            "low_sample_note": low_sample_note,
         },
     }
 
@@ -1196,8 +1247,9 @@ def render_player_card(
     prep_lbl = {"CA": "Preparar Fitxa en PDF", "ES": "Preparar Ficha en PDF", "EN": "Prepare PDF Card"}.get(
         st.session_state.get("lang", "CA"), "Prepare PDF Card"
     )
-    safe_fname = re.sub(r"[^A-Za-z0-9_-]+", "_", f"{sel_player}_{league}_{season}").strip("_")
-    pc_pdf_sig = f"{league}_{season}_{sel_team}_{sel_player}_{min_gp_pool}_{st.session_state.get('lang', 'CA')}"
+    flt_fname = f"_{sel_res_pc}_{sel_ven_pc}" if is_filtered else ""
+    safe_fname = re.sub(r"[^A-Za-z0-9_-]+", "_", f"{sel_player}_{league}_{season}{flt_fname}").strip("_")
+    pc_pdf_sig = f"{league}_{season}_{sel_team}_{sel_player}_{sel_res_pc}_{sel_ven_pc}_{min_gp_pool}_{st.session_state.get('lang', 'CA')}"
 
     st.markdown("---")
     c_dl1, c_dl2, c_dl3 = st.columns([1, 1, 1])

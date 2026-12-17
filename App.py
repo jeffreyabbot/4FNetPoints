@@ -11,6 +11,7 @@ from matplotlib.colors import LinearSegmentedColormap
 from translations import LANG_OPTIONS, t, col_label
 from player_card import render_player_card
 from team_card import render_team_card
+from rotations_view import render_rotations_view
 
 #python -m streamlit run app.py   (para hacerlo funcionar)
 
@@ -743,7 +744,42 @@ def load_single_game_individual(file_path, target_team):
         
     except Exception:
         return None
+@st.cache_data(max_entries=100, ttl=1800, show_spinner=False)
+def load_single_game_stints(file_path):
+    try:
+        file_path = str(file_path).replace('\\', '/')
+        if not os.path.exists(file_path) and "informes_data" in file_path:
+            file_path = file_path[file_path.find("informes_data"):]
 
+        phase_folder = os.path.dirname(os.path.dirname(file_path))
+        stints_dir = os.path.join(phase_folder, "stints")
+        if not os.path.exists(stints_dir):
+            return None
+
+        raw_name = os.path.basename(file_path)
+        match = re.search(r'(\d+)', raw_name)
+        if not match:
+            return None
+        target_id = str(match.group(1))
+
+        matching_file = None
+        for f in sorted(os.listdir(stints_dir)):
+            if not f.startswith("STINTS_") or not f.endswith(".parquet"):
+                continue
+            nums_in_file = re.findall(r'\d+', f)
+            if nums_in_file and target_id == nums_in_file[0]:
+                matching_file = f
+                break
+
+        if not matching_file:
+            return None
+
+        full_path = os.path.join(stints_dir, matching_file)
+        df = pd.read_parquet(full_path)
+        return df if df is not None and not df.empty else None
+    except Exception:
+        return None
+    
 @st.cache_data(max_entries=40, ttl=3600, show_spinner=False)
 def get_h2h_stats(t1, t2, league, season):
     def make_match_key(text):
@@ -2063,7 +2099,36 @@ def get_filtered_team_card_data(team_name, league, season, result_filter="All", 
         "players_c": df_c_filt,
         "players_n": df_n_filt,
     }
-    
+
+@st.cache_data(max_entries=30, ttl=1800, show_spinner=False)
+def get_filtered_player_card_data(player_name, team_name, league, season, result_filter="All", venue_filter="All"):
+    df_c_flt = load_filtered_player_aggregate_classic(
+        team_name, league, season, None, avg_mode="Scouting (Player GP)",
+        result_filter=result_filter, venue_filter=venue_filter,
+    )
+    if df_c_flt is None or df_c_flt.empty:
+        return None
+
+    p_col_c = next((c for c in df_c_flt.columns if c.upper() == "PLAYER"), "Player")
+    m_c = df_c_flt[df_c_flt[p_col_c] == player_name]
+    if m_c.empty:
+        m_c = df_c_flt[df_c_flt[p_col_c].apply(lambda x: robust_player_match(x, player_name))]
+    if m_c.empty:
+        return None
+    row_c = m_c.iloc[0]
+
+    row_np = None
+    df_n_flt = load_filtered_player_aggregate_net(
+        team_name, league, season, None, avg_mode="Scouting (Player GP)",
+        result_filter=result_filter, venue_filter=venue_filter,
+    )
+    if df_n_flt is not None and not df_n_flt.empty:
+        p_col_n = next((c for c in df_n_flt.columns if c.upper() == "PLAYER"), "Player")
+        m_n = df_n_flt[df_n_flt[p_col_n].apply(lambda x: robust_player_match(x, player_name))]
+        if not m_n.empty:
+            row_np = m_n.iloc[0]
+
+    return {"row_c": row_c, "row_np": row_np}
 @st.cache_data(max_entries=20, ttl=1800, show_spinner=False)
 def get_team_prev5_stats(team_name, league, season):
     mask = (
@@ -2579,7 +2644,7 @@ def get_data_signature():
 
     for root, _, files in os.walk(DATA_BASE_PATH):
         folder = os.path.basename(root).lower()
-        if folder in ["raw", "aggregate", "individual", "aggregate_individual"]:
+        if folder in ["raw", "aggregate", "individual", "aggregate_individual", "stints"]:
             for f in files:
                 if f.endswith((".xlsx", ".parquet")) and not f.startswith("~$"):
                     total_files += 1
@@ -3783,8 +3848,9 @@ elif mode == "player_card":
         get_team_icon_fn=get_team_icon,
         robust_match_fn=robust_player_match,
         lg_effic=lg_effic,
-        get_player_prev5_fn=get_player_prev5_stats,
         lg_orb_pct=lg_orb_pct,
+        get_player_prev5_fn=get_player_prev5_stats,
+        get_filtered_player_fn=get_filtered_player_card_data,
     )
 elif mode == "team_card":
     ret_mode_t = st.session_state.get("tc_return_mode")
@@ -3905,11 +3971,19 @@ if mode in ["season_agg", "h2h", "boxscores"]:
                 st.write(" • " + " | ".join(game_strings))
                 st.markdown("---")
 
+    nav_opts = ["Team Comparison", "Player Impact", "Rotations"] if mode == "boxscores" else ["Team Comparison", "Player Impact"]
+    if st.session_state.get("main_scouting_navigation") not in nav_opts:
+        st.session_state["main_scouting_navigation"] = "Team Comparison"
+
     active_tab = st.radio(
         t("view_perspective"),
-        ["Team Comparison", "Player Impact"],
+        nav_opts,
         horizontal=True,
-        format_func=lambda x: t("tab_team_comp") if x == "Team Comparison" else t("tab_player_impact"),
+        format_func=lambda x: {
+            "Team Comparison": t("tab_team_comp"),
+            "Player Impact": t("tab_player_impact"),
+            "Rotations": t("tab_rotations"),
+        }[x],
         key="main_scouting_navigation",
     )
 
@@ -4093,7 +4167,21 @@ if mode in ["season_agg", "h2h", "boxscores"]:
                 "footer_team_classic",
                 avg_efg=f"{avg_efg:.1%}", avg_to=f"{avg_to:.1%}", avg_ftr=f"{avg_ftr:.3f}",
             )
-
+    elif active_tab == "Rotations" and mode == "boxscores":
+        st.markdown("---")
+        df_stints_game = load_single_game_stints(game_record["path"])
+        render_rotations_view(
+            df_stints=df_stints_game,
+            t1=t1,
+            t2=t2,
+            pts1=g_pts1,
+            pts2=g_pts2,
+            league=league,
+            season=season,
+            round_label=g_rnd,
+            get_team_icon_fn=get_team_icon,
+            norm_fn=normalize_str,
+        )
     elif active_tab == "Player Impact":
         st.markdown("---")
 
@@ -4581,7 +4669,7 @@ if mode in ["season_agg", "h2h", "boxscores"]:
             render_table_and_radar(apply_gp_filter(d_t, min_gp_filter), apply_gp_filter(d_z, min_gp_filter), t1, "t1_single")
 
 # --- GLOSSARY / INTERPRETATION ---
-if mode in ["season_agg", "h2h", "boxscores"] and analysis_type == "net_points":
+if mode in ["season_agg", "h2h", "boxscores"] and analysis_type == "net_points" and active_tab != "Rotations":
     st.markdown("---")
     st.subheader(t("scouting_interp"))
     factors = ["Shooting", "Rebounding", "Turnovers", "Free Throws"]
