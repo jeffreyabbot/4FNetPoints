@@ -483,3 +483,698 @@ def render_rotations_view(df_stints, t1, t2, pts1, pts2, league, season, round_l
                 use_container_width=True,
                 key="rot_dl_pdf_btn",
             )
+def _presence_palette(pres):
+    if pres < 0.05:
+        return "#f0ede6", "#999999"
+    if pres < 0.25:
+        return "#d8eae8", "#1e2130"
+    if pres < 0.50:
+        return "#93cbc6", "#1e2130"
+    if pres < 0.75:
+        return "#3d918c", "#ffffff"
+    return "#1e5c59", "#ffffff"
+
+
+def _compute_agg_player_profiles(df_stints):
+    rows = []
+    for player, df_p in df_stints.groupby("Player"):
+        if not player or any(k in str(player).upper() for k in ["TEAM", "EQUIP", "TOTAL"]):
+            continue
+        gp = int(df_p["Game_Idx"].nunique())
+        if gp == 0:
+            continue
+
+        total_min = 0.0
+        starter_games = 0
+        clutch_ov_tot = 0.0
+        clutch_avail_tot = 0.0
+        real_stints_tot = 0
+        pm_tot = 0.0
+        lnp_tot = 0.0
+        inp_tot = 0.0
+
+        for _, df_g in df_p.groupby("Game_Idx"):
+            df_g = df_g.sort_values("Start_Min")
+            g_end = max(40.0, float(df_g["Game_End_Min"].iloc[0]))
+            clutch_avail_tot += max(5.0, g_end - 35.0)
+
+            intervals = []
+            has_start = False
+            for _, r in df_g.iterrows():
+                s = float(r["Start_Min"])
+                e = float(r["End_Min"])
+                dur = e - s
+                if dur <= 0.02:
+                    continue
+                total_min += dur
+                pm_tot += float(r["Plus_Minus"])
+                lnp_tot += float(r["Lineup_Total_NP"])
+                inp_tot += float(r["Ind_Total_NP"])
+                if s <= 0.15:
+                    has_start = True
+                clutch_ov_tot += max(0.0, min(e, g_end) - max(s, 35.0))
+                intervals.append([s, e])
+
+            if has_start:
+                starter_games += 1
+
+            if intervals:
+                merged = [intervals[0]]
+                for s, e in intervals[1:]:
+                    if s - merged[-1][1] <= 0.15:
+                        merged[-1][1] = max(merged[-1][1], e)
+                    else:
+                        merged.append([s, e])
+                real_stints_tot += len(merged)
+
+        if total_min <= 0.1:
+            continue
+
+        rows.append({
+            "Player": player,
+            "GP": gp,
+            "Total_Min": total_min,
+            "MPG": total_min / gp,
+            "Starter_Pct": starter_games / gp,
+            "Clutch_Pct": (clutch_ov_tot / clutch_avail_tot) if clutch_avail_tot > 0 else 0.0,
+            "Stints_PG": real_stints_tot / gp,
+            "Min_Per_Stint": (total_min / real_stints_tot) if real_stints_tot > 0 else 0.0,
+            "PM_40": (pm_tot / total_min) * 40.0,
+            "Lineup_NP_40": (lnp_tot / total_min) * 40.0,
+            "Ind_NP_40": (inp_tot / total_min) * 40.0,
+        })
+
+    return pd.DataFrame(rows)
+
+
+def _compute_agg_quarters(df_stints, n_games, n_ot_games):
+    quarters = [("Q1", 0.0, 10.0, False), ("Q2", 10.0, 20.0, False), ("Q3", 20.0, 30.0, False), ("Q4", 30.0, 40.0, False)]
+    if n_ot_games > 0:
+        quarters.append((f"OT ({n_ot_games})", 40.0, 999.0, True))
+
+    metric_cols = ["Plus_Minus", "Lineup_Total_NP", "Lineup_Shooting", "Lineup_TOV", "Lineup_ORB", "Lineup_FT"]
+    out = []
+
+    for q_lbl, q_s, q_e, is_ot in quarters:
+        acc = {m: 0.0 for m in metric_cols}
+        denom_games = n_ot_games if is_ot else n_games
+        if denom_games <= 0:
+            continue
+
+        for _, df_g in df_stints.groupby("Game_Idx"):
+            g_end = float(df_g["Game_End_Min"].iloc[0])
+            if is_ot and g_end <= 40.5:
+                continue
+            q_end_g = g_end if is_ot else q_e
+            q_len = max(0.5, q_end_g - q_s)
+
+            durs = (df_g["End_Min"] - df_g["Start_Min"]).values
+            starts = df_g["Start_Min"].values
+            ends = df_g["End_Min"].values
+
+            ovs = []
+            tot_ov = 0.0
+            for s, e, dur in zip(starts, ends, durs):
+                if dur <= 0.02:
+                    ovs.append(0.0)
+                else:
+                    ov = max(0.0, min(e, q_end_g) - max(s, q_s))
+                    ovs.append(ov)
+                    tot_ov += ov
+
+            if tot_ov <= 0.1:
+                continue
+            avg_on_court = max(1.0, tot_ov / q_len)
+
+            for m in metric_cols:
+                vals = df_g[m].values
+                q_sum = sum(ov * (v / dur) for ov, v, dur in zip(ovs, vals, durs) if ov > 0 and dur > 0.02)
+                acc[m] += q_sum / avg_on_court
+
+        out.append({
+            "Quarter": q_lbl,
+            "Plus_Minus": acc["Plus_Minus"] / denom_games,
+            "Total_NP": acc["Lineup_Total_NP"] / denom_games,
+            "Shooting": acc["Lineup_Shooting"] / denom_games,
+            "TOV": acc["Lineup_TOV"] / denom_games,
+            "ORB": acc["Lineup_ORB"] / denom_games,
+            "FT": acc["Lineup_FT"] / denom_games,
+        })
+
+    return pd.DataFrame(out)
+
+
+def _compute_agg_bins(df_stints, players_order, n_games, metric_col, is_presence, is_pm, is_ind):
+    bins_data = []
+    max_rates = []
+
+    for p in players_order:
+        df_p = df_stints[df_stints["Player"] == p]
+        p_bins = []
+        for b in range(20):
+            b_s = b * 2.0
+            b_e = b_s + 2.0
+            sum_ov = 0.0
+            games_set = set()
+            w_metric = 0.0
+            w_pm = 0.0
+            w_lnp = 0.0
+            w_inp = 0.0
+
+            for _, r in df_p.iterrows():
+                dur = float(r["End_Min"] - r["Start_Min"])
+                if dur <= 0.02:
+                    continue
+                ov = max(0.0, min(float(r["End_Min"]), b_e) - max(float(r["Start_Min"]), b_s))
+                if ov > 0.0:
+                    sum_ov += ov
+                    if ov > 0.05:
+                        games_set.add(int(r["Game_Idx"]))
+                    frac = ov / dur
+                    w_pm += float(r["Plus_Minus"]) * frac
+                    w_lnp += float(r["Lineup_Total_NP"]) * frac
+                    w_inp += float(r["Ind_Total_NP"]) * frac
+                    if not is_presence:
+                        w_metric += float(r[metric_col]) * frac
+
+            pres = min(1.0, sum_ov / (2.0 * max(1, n_games)))
+            rate_m = (w_metric / sum_ov) * 2.0 if (not is_presence and sum_ov > 0.1) else 0.0
+            rate_pm = (w_pm / sum_ov) * 2.0 if sum_ov > 0.1 else 0.0
+            rate_lnp = (w_lnp / sum_ov) * 2.0 if sum_ov > 0.1 else 0.0
+            rate_inp = (w_inp / sum_ov) * 2.0 if sum_ov > 0.1 else 0.0
+
+            if not is_presence and pres >= 0.08:
+                max_rates.append(abs(rate_m))
+
+            p_bins.append({
+                "b": b, "b_s": b_s, "b_e": b_e,
+                "pres": pres, "games_cnt": len(games_set),
+                "rate_m": rate_m, "rate_pm": rate_pm,
+                "rate_lnp": rate_lnp, "rate_inp": rate_inp,
+            })
+        bins_data.append((p, p_bins))
+
+    if is_presence:
+        max_abs = 1.0
+    else:
+        floor_v = 0.50 if is_pm else (0.12 if is_ind else 0.35)
+        if max_rates:
+            s_r = sorted(max_rates)
+            p95 = s_r[min(len(s_r) - 1, int(len(s_r) * 0.95))]
+            max_abs = max(floor_v, p95)
+        else:
+            max_abs = floor_v
+
+    return bins_data, max_abs
+
+
+def _agg_cell_style(cell, is_presence, is_pm, is_ind, max_abs):
+    if is_presence:
+        bg, fg = _presence_palette(cell["pres"])
+        txt = f"{int(round(cell['pres'] * 100))}%" if cell["pres"] >= 0.05 else ""
+        return bg, fg, txt
+
+    if cell["pres"] < 0.08:
+        return "#ece8df", "#999999", ""
+
+    val = cell["rate_m"]
+    eps = 0.06 if is_pm else (0.015 if is_ind else 0.04)
+    if abs(val) <= eps:
+        bg, fg = "#dcd7cc", "#1e2130"
+    else:
+        ratio = min(1.0, abs(val) / max(max_abs, 0.05))
+        if val > 0:
+            if ratio <= 0.35:
+                bg, fg = "#c3dbc7", "#1e2130"
+            elif ratio <= 0.70:
+                bg, fg = "#74b486", "#1e2130"
+            else:
+                bg, fg = "#2e8b57", "#ffffff"
+        else:
+            if ratio <= 0.35:
+                bg, fg = "#e6c5bc", "#1e2130"
+            elif ratio <= 0.70:
+                bg, fg = "#d97c6b", "#ffffff"
+            else:
+                bg, fg = "#c0392b", "#ffffff"
+
+    txt = f"{val:+.2f}" if is_ind else f"{val:+.1f}"
+    return bg, fg, txt
+
+
+def _build_agg_rotations_plotly(bins_data, profiles_map, n_games, is_presence, is_pm, is_ind, max_abs):
+    if not bins_data:
+        return None
+
+    players_order = [p for p, _ in bins_data]
+    y_map = {p: idx for idx, p in enumerate(players_order)}
+
+    y_vals, widths, bases, colors, text_inside, text_colors, hovers = [], [], [], [], [], [], []
+    for p, p_bins in bins_data:
+        for cell in p_bins:
+            bg, fg, txt = _agg_cell_style(cell, is_presence, is_pm, is_ind, max_abs)
+            y_vals.append(y_map[p])
+            widths.append(2.0)
+            bases.append(cell["b_s"])
+            colors.append(bg)
+            text_colors.append(fg)
+            text_inside.append(txt)
+
+            q_num = int(cell["b_s"] // 10) + 1
+            m0 = int(cell["b_s"] % 10)
+            m1 = m0 + 2
+            hovers.append(
+                f"<b>{p}</b> · Q{q_num} ({m0}'–{m1}')<br>"
+                f"{t('rot_agg_hover_pres')}: <b>{cell['pres']:.0%}</b> ({cell['games_cnt']}/{n_games})<br>"
+                f"{t('rot_agg_hover_pm2')}: <b>{cell['rate_pm']:+.2f}</b> ({cell['rate_pm']*20:+.1f} {t('rot_agg_hover_40m')})<br>"
+                f"{t('rot_agg_hover_lnp2')}: <b>{cell['rate_lnp']:+.2f}</b> | {t('rot_agg_hover_inp2')}: <b>{cell['rate_inp']:+.2f}</b>"
+            )
+
+    fig = go.Figure()
+    fig.add_trace(go.Bar(
+        y=y_vals,
+        x=widths,
+        base=bases,
+        orientation="h",
+        marker=dict(color=colors, line=dict(color="#faf8f5", width=1.2)),
+        text=text_inside,
+        textposition="inside",
+        insidetextanchor="middle",
+        textfont=dict(size=9.5, color=text_colors, weight="bold"),
+        hovertext=hovers,
+        hoverinfo="text",
+        showlegend=False,
+        width=0.72,
+    ))
+
+    for qm in [0, 10, 20, 30, 40]:
+        is_half = (qm == 20)
+        fig.add_vline(
+            x=qm,
+            line_dash="dash" if is_half else "solid",
+            line_color="#5c6670" if is_half else "#b8b1a4",
+            line_width=1.6 if is_half else 1.1,
+        )
+
+    annotations = []
+    for p in players_order:
+        pr = profiles_map[p]
+        annotations.append(dict(
+            x=40.6,
+            y=y_map[p],
+            text=f"<b>{pr['MPG']:.1f}m</b> | {pr['Starter_Pct']:.0%}",
+            showarrow=False,
+            xanchor="left",
+            font=dict(size=10, color="#4a5568"),
+        ))
+
+    fig_h = max(300, len(players_order) * 34 + 72)
+    fig.update_layout(
+        barmode="overlay",
+        height=fig_h,
+        margin=dict(l=145, r=90, t=22, b=36),
+        plot_bgcolor="#faf8f5",
+        paper_bgcolor="#faf8f5",
+        xaxis=dict(
+            range=[0, 45.5],
+            tickvals=[5, 15, 25, 35],
+            ticktext=["Q1", "Q2", "Q3", "Q4"],
+            tickfont=dict(size=12, color="#1e2130", weight="bold"),
+            showgrid=False,
+            zeroline=False,
+            fixedrange=True,
+        ),
+        yaxis=dict(
+            tickvals=list(range(len(players_order))),
+            ticktext=[f"<b>{p}</b>" for p in players_order],
+            autorange="reversed",
+            tickfont=dict(size=11, color="#1e2130"),
+            showgrid=True,
+            gridcolor="#ede8df",
+            fixedrange=True,
+        ),
+        annotations=annotations,
+    )
+    return fig
+
+
+@st.cache_data(max_entries=10, ttl=600, show_spinner=False)
+def _generate_agg_rotations_pdf_bytes(payload_json):
+    d = json.loads(payload_json)
+    fig = Figure(figsize=(11.0, 14.5), dpi=150, facecolor="#f4f1ea")
+    ax = fig.add_axes([0.0, 0.0, 1.0, 1.0])
+    ax.set_xlim(0, 100)
+    ax.set_ylim(0, 100)
+    ax.axis("off")
+
+    def _pill(x, y, txt, bg, fg="white", fs=7.8, ha="left"):
+        ax.text(
+            x, y, txt, color=fg, fontsize=fs, fontweight="bold",
+            ha=ha, va="center",
+            bbox=dict(boxstyle="round,pad=0.28", facecolor=bg, edgecolor="none"),
+        )
+
+    # --- CAPÇALERA ---
+    _pill(3.5, 96.2, f"{d['league'].upper()} {d['season']}", "#e66c2c", fs=8.0)
+    if d.get("filter_label"):
+        _pill(17.5, 96.2, d["filter_label"], "#2b7a78", fs=7.5)
+    _pill(96.5, 96.2, d["metric_label"], "#1e2130", fs=8.0, ha="right")
+
+    if d.get("logo"):
+        try:
+            b64_data = d["logo"].split(",", 1)[-1]
+            img = Image.open(io.BytesIO(base64.b64decode(b64_data))).convert("RGBA")
+            im_box = OffsetImage(img, zoom=min(42.0 / max(img.size), 0.70))
+            ax.add_artist(AnnotationBbox(im_box, (6.0, 91.6), frameon=False))
+        except Exception:
+            pass
+
+    ax.text(10.0, 92.6, f"{d['team']} — {d['title']}", color="#1e2130", fontsize=16.0, fontweight="bold", va="center")
+    ax.text(10.0, 90.2, d["subtitle"], color="#555", fontsize=8.3, va="center")
+
+    # --- BLOC A: MAPA DE ROTACIÓ 0'-40' ---
+    ax.text(3.5, 87.2, d["heatmap_title"], color="#1e2130", fontsize=10.2, fontweight="bold", va="center")
+    ax.add_patch(FancyBboxPatch(
+        (3.5, 49.0), 93.0, 36.8,
+        boxstyle="round,pad=0.2,rounding_size=0.8",
+        facecolor="#faf8f5", edgecolor="#ded8cc", lw=0.9,
+    ))
+
+    players_bins = d["bins"]
+    n_p = max(1, len(players_bins))
+    x_left, x_right = 19.0, 88.5
+    bin_w = (x_right - x_left) / 20.0
+    row_step = 34.8 / n_p
+    y_top_grid = 84.8
+
+    for qm in [0, 10, 20, 30, 40]:
+        qx = x_left + (qm / 40.0) * (x_right - x_left)
+        ax.plot([qx, qx], [49.4, 85.4], color="#5c6670" if qm == 20 else "#c8c1b4", ls="--" if qm == 20 else "-", lw=1.1 if qm == 20 else 0.8, zorder=5)
+    for qc, ql in [(5, "Q1"), (15, "Q2"), (25, "Q3"), (35, "Q4")]:
+        ax.text(x_left + (qc / 40.0) * (x_right - x_left), 48.0, ql, color="#1e2130", fontsize=8.0, fontweight="bold", ha="center", va="center")
+
+    bar_h = min(row_step * 0.72, 2.2)
+    for i, item in enumerate(players_bins):
+        cy = y_top_grid - (i + 0.5) * row_step
+        ax.text(18.2, cy, item["player"], color="#1e2130", fontsize=7.3, fontweight="bold", ha="right", va="center")
+        ax.text(95.8, cy, f"{item['mpg']:.1f}m | {item['start_pct']:.0%}", color="#4a5568", fontsize=6.9, fontweight="bold", ha="right", va="center")
+        for cell in item["cells"]:
+            cx = x_left + cell["b"] * bin_w
+            ax.add_patch(Rectangle((cx, cy - bar_h / 2.0), bin_w, bar_h, facecolor=cell["bg"], edgecolor="#faf8f5", lw=0.6, zorder=3))
+            if cell["txt"]:
+                ax.text(cx + bin_w / 2.0, cy, cell["txt"], color=cell["fg"], fontsize=5.6, fontweight="bold", ha="center", va="center", zorder=4)
+
+    # --- BLOC B: BALANÇ PER QUARTS ---
+    ax.text(3.5, 45.4, d["quarters_title"], color="#1e2130", fontsize=10.2, fontweight="bold", va="center")
+    ax.add_patch(FancyBboxPatch(
+        (3.5, 31.2), 93.0, 12.8,
+        boxstyle="round,pad=0.2,rounding_size=0.8",
+        facecolor="#faf8f5", edgecolor="#ded8cc", lw=0.9,
+    ))
+    q_xs = [5.5, 23.0, 38.0, 53.0, 68.0, 81.5, 94.5]
+    q_hdrs = [d["lbl_q"], "+/-", "Total NP", d["lbl_shoot"], d["lbl_tov"], d["lbl_orb"], d["lbl_ft"]]
+    for hx, ht in zip(q_xs, q_hdrs):
+        ax.text(hx, 42.4, ht, color="#7f8c8d", fontsize=7.4, fontweight="bold", ha="left" if hx < 10 else "right", va="center")
+    ax.plot([4.5, 95.5], [41.2, 41.2], color="#d9d2c5", lw=0.8)
+
+    for qi, qr in enumerate(d["quarters"]):
+        qy = 39.4 - qi * 1.9
+        vals = [qr["Quarter"], f"{qr['Plus_Minus']:+.2f}", f"{qr['Total_NP']:+.2f}", f"{qr['Shooting']:+.2f}", f"{qr['TOV']:+.2f}", f"{qr['ORB']:+.2f}", f"{qr['FT']:+.2f}"]
+        for qx, qv in zip(q_xs, vals):
+            col_c = "#1e2130"
+            if qx > 10:
+                num_v = float(qv)
+                col_c = "#2e8b57" if num_v > 0.05 else ("#c0392b" if num_v < -0.05 else "#1e2130")
+            ax.text(qx, qy, qv, color=col_c, fontsize=7.8, fontweight="bold" if qx < 10 or qx == 23.0 else "normal", ha="left" if qx < 10 else "right", va="center")
+
+    # --- BLOC C: PERFIL DE STINTS PER JUGADOR (TOP 12) ---
+    ax.text(3.5, 28.6, d["table_title"], color="#1e2130", fontsize=10.2, fontweight="bold", va="center")
+    ax.add_patch(FancyBboxPatch(
+        (3.5, 3.6), 93.0, 23.6,
+        boxstyle="round,pad=0.2,rounding_size=0.8",
+        facecolor="#faf8f5", edgecolor="#ded8cc", lw=0.9,
+    ))
+    p_xs = [5.0, 31.0, 38.5, 47.0, 55.5, 64.0, 72.5, 81.5, 95.0]
+    p_hdrs = [d["lbl_player"], "PJ", d["lbl_mpg"], d["lbl_start"], d["lbl_clutch"], d["lbl_stints"], d["lbl_mst"], d["lbl_pm40"], d["lbl_lnp40"]]
+    for hx, ht in zip(p_xs, p_hdrs):
+        ax.text(hx, 25.8, ht, color="#7f8c8d", fontsize=6.9, fontweight="bold", ha="left" if hx < 10 else "right", va="center")
+    ax.plot([4.5, 95.5], [24.8, 24.8], color="#d9d2c5", lw=0.8)
+
+    for pi, pr in enumerate(d["profiles"][:12]):
+        py = 23.4 - pi * 1.68
+        vals = [
+            pr["Player"][:22], str(pr["GP"]), f"{pr['MPG']:.1f}", f"{pr['Starter_Pct']:.0%}",
+            f"{pr['Clutch_Pct']:.0%}", f"{pr['Stints_PG']:.1f}", f"{pr['Min_Per_Stint']:.1f}",
+            f"{pr['PM_40']:+.1f}", f"{pr['Lineup_NP_40']:+.1f}",
+        ]
+        for px, pv in zip(p_xs, vals):
+            ax.text(px, py, pv, color="#1e2130", fontsize=7.2, fontweight="bold" if px < 10 or px > 75 else "normal", ha="left" if px < 10 else "right", va="center")
+
+    ax.text(50.0, 1.4, f"4Factors Net Points · {d['team']} ({d['league']} {d['season']})", color="#7f8c8d", fontsize=7.5, ha="center", va="center")
+
+    buf = io.BytesIO()
+    fig.savefig(buf, format="pdf", facecolor=fig.get_facecolor())
+    fig.clf()
+    return buf.getvalue()
+
+
+def render_aggregated_rotations_view(df_stints, n_games, n_ot_games, team_name, league, season, filter_label, get_team_icon_fn):
+    if df_stints is None or df_stints.empty or n_games == 0:
+        st.info(t("rot_agg_no_data"))
+        return
+
+    ot_txt = t("rot_agg_ot_note", n_ot=n_ot_games) if n_ot_games > 0 else ""
+    st.markdown(f"#### {t('rot_agg_title')}")
+    st.caption(t("rot_agg_sub", n_games=n_games, ot_txt=ot_txt))
+
+    df_profiles = _compute_agg_player_profiles(df_stints)
+    if df_profiles.empty:
+        st.info(t("rot_agg_no_data"))
+        return
+
+    c1, c2, c3, c4 = st.columns([1.4, 1.2, 1.0, 0.9])
+    with c1:
+        metric_key = st.selectbox(
+            t("rot_metric"),
+            ["presence", "pm", "tot_np", "shoot", "tov", "orb", "ft"],
+            format_func=lambda k: {
+                "presence": t("rot_agg_m_pres"),
+                "pm": t("rot_m_pm"),
+                "tot_np": t("rot_m_tot_np"),
+                "shoot": t("rot_m_shoot"),
+                "tov": t("rot_m_tov"),
+                "orb": t("rot_m_orb"),
+                "ft": t("rot_m_ft"),
+            }[k],
+            key=f"agg_rot_metric_{team_name}",
+        )
+    with c2:
+        if metric_key not in ("presence", "pm"):
+            np_scope = st.radio(
+                t("rot_scope"),
+                ["Lineup", "Ind"],
+                format_func=lambda x: t("rot_sc_lineup") if x == "Lineup" else t("rot_sc_ind"),
+                horizontal=True,
+                key=f"agg_rot_scope_{team_name}",
+            )
+        else:
+            np_scope = "Lineup"
+    with c3:
+        sort_mode = st.selectbox(
+            t("rot_sort"),
+            ["minutes", "starter", "clutch"],
+            format_func=lambda x: {
+                "minutes": t("rot_sort_min"),
+                "starter": t("rot_agg_sort_start"),
+                "clutch": t("rot_agg_sort_clutch"),
+            }[x],
+            key=f"agg_rot_sort_{team_name}",
+        )
+    with c4:
+        max_gp_p = max(1, int(df_profiles["GP"].max()))
+        min_gp_rot = st.number_input(
+            t("rot_agg_min_gp"),
+            min_value=1,
+            max_value=max_gp_p,
+            value=1,
+            step=1,
+            key=f"agg_rot_mingp_{team_name}",
+        )
+
+    df_filt = df_profiles[df_profiles["GP"] >= min_gp_rot].copy()
+    if df_filt.empty:
+        df_filt = df_profiles.copy()
+
+    if sort_mode == "starter":
+        df_filt = df_filt.sort_values(["Starter_Pct", "MPG"], ascending=[False, False])
+    elif sort_mode == "clutch":
+        df_filt = df_filt.sort_values(["Clutch_Pct", "MPG"], ascending=[False, False])
+    else:
+        df_filt = df_filt.sort_values(["MPG", "GP"], ascending=[False, False])
+
+    players_order = df_filt["Player"].tolist()
+    profiles_map = {r["Player"]: r for _, r in df_filt.iterrows()}
+
+    col_map = {
+        ("presence", "Lineup"): "Plus_Minus",
+        ("pm", "Lineup"): "Plus_Minus",
+        ("tot_np", "Lineup"): "Lineup_Total_NP", ("tot_np", "Ind"): "Ind_Total_NP",
+        ("shoot", "Lineup"): "Lineup_Shooting", ("shoot", "Ind"): "Ind_Shooting",
+        ("tov", "Lineup"): "Lineup_TOV", ("tov", "Ind"): "Ind_TOV",
+        ("orb", "Lineup"): "Lineup_ORB", ("orb", "Ind"): "Ind_ORB",
+        ("ft", "Lineup"): "Lineup_FT", ("ft", "Ind"): "Ind_FT",
+    }
+    is_presence = (metric_key == "presence")
+    is_pm = (metric_key == "pm")
+    is_ind = (np_scope == "Ind") and not (is_presence or is_pm)
+    metric_col = col_map[(metric_key, np_scope)]
+
+    bins_data, max_abs = _compute_agg_bins(df_stints, players_order, n_games, metric_col, is_presence, is_pm, is_ind)
+
+    team_icon = get_team_icon_fn(team_name, league)
+    logo_img = f'<img src="{team_icon}" style="height:36px; width:auto; object-fit:contain;">' if team_icon else ""
+    flt_badge = f'<span style="background:#2b7a78; color:white; font-size:11px; font-weight:700; padding:2px 8px; border-radius:4px; margin-left:8px;">{filter_label}</span>' if filter_label else ""
+
+    st.html(
+        f"""
+        <div style="display:flex; justify-content:space-between; align-items:center; padding:10px 14px; background:#faf8f5; border:1px solid #e2ddd3; border-bottom:3px solid #1e2130; border-radius:8px 8px 0 0; margin-top:8px;">
+            <div style="display:flex; align-items:center; gap:10px;">
+                {logo_img}
+                <span style="font-size:18px; font-weight:800; color:#1e2130;">{team_name} · {t("rot_agg_heatmap_title")}</span>
+                {flt_badge}
+            </div>
+            <span style="font-size:14px; font-weight:700; color:#4a5568;">{n_games} {t("pc_games")}</span>
+        </div>
+        """
+    )
+
+    fig = _build_agg_rotations_plotly(bins_data, profiles_map, n_games, is_presence, is_pm, is_ind, max_abs)
+    if fig is not None:
+        st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False}, key=f"agg_rot_chart_{team_name}_{metric_col}_{sort_mode}_{min_gp_rot}")
+
+    # --- BLOC B: BALANÇ PER QUARTS ---
+    df_quarters = _compute_agg_quarters(df_stints, n_games, n_ot_games)
+    if not df_quarters.empty:
+        st.markdown(f"#### {t('rot_agg_quarters_title')}")
+        q_fmt = {c: "{:+.2f}" for c in ["Plus_Minus", "Total_NP", "Shooting", "TOV", "ORB", "FT"]}
+        q_styler = df_quarters.style.format(q_fmt).map(
+            lambda v: "color: #2e8b57; font-weight: bold;" if isinstance(v, (int, float)) and v > 0.05 else ("color: #c0392b; font-weight: bold;" if isinstance(v, (int, float)) and v < -0.05 else ""),
+            subset=["Plus_Minus", "Total_NP", "Shooting", "TOV", "ORB", "FT"],
+        )
+        q_cfg = {
+            "Quarter": st.column_config.TextColumn(t("rot_agg_col_q"), width="small"),
+            "Plus_Minus": st.column_config.NumberColumn("+/-", width="small"),
+            "Total_NP": st.column_config.NumberColumn("Total NP", width="small"),
+            "Shooting": st.column_config.NumberColumn(t("factor_Shooting"), width="small"),
+            "TOV": st.column_config.NumberColumn(t("factor_Turnovers"), width="small"),
+            "ORB": st.column_config.NumberColumn(t("factor_Rebounding"), width="small"),
+            "FT": st.column_config.NumberColumn(t("factor_Free Throws"), width="small"),
+        }
+        st.dataframe(q_styler, hide_index=True, use_container_width=False, column_config=q_cfg)
+
+    # --- BLOC C: PERFIL DE STINTS PER JUGADOR ---
+    st.markdown(f"#### {t('rot_agg_table_title')}")
+    disp_cols = ["Player", "GP", "MPG", "Starter_Pct", "Clutch_Pct", "Stints_PG", "Min_Per_Stint", "PM_40", "Lineup_NP_40", "Ind_NP_40"]
+    df_tbl = df_filt[disp_cols].copy()
+    tbl_fmt = {
+        "GP": "{:.0f}",
+        "MPG": "{:.1f}",
+        "Starter_Pct": "{:.0%}",
+        "Clutch_Pct": "{:.0%}",
+        "Stints_PG": "{:.1f}",
+        "Min_Per_Stint": "{:.1f}",
+        "PM_40": "{:+.1f}",
+        "Lineup_NP_40": "{:+.1f}",
+        "Ind_NP_40": "{:+.1f}",
+    }
+    tbl_styler = df_tbl.style.format(tbl_fmt).map(
+        lambda v: "color: #2e8b57; font-weight: bold;" if isinstance(v, (int, float)) and v >= 3.0 else ("color: #c0392b; font-weight: bold;" if isinstance(v, (int, float)) and v <= -3.0 else ""),
+        subset=["PM_40", "Lineup_NP_40"],
+    )
+    tbl_cfg = {
+        "Player": st.column_config.TextColumn(t("col_player"), width="medium"),
+        "GP": st.column_config.NumberColumn("PJ", width="small"),
+        "MPG": st.column_config.NumberColumn(t("rot_agg_col_min_tot"), width="small"),
+        "Starter_Pct": st.column_config.NumberColumn(t("rot_agg_col_starter"), width="small"),
+        "Clutch_Pct": st.column_config.NumberColumn(t("rot_agg_col_clutch"), width="small"),
+        "Stints_PG": st.column_config.NumberColumn(t("rot_agg_col_stints_pg"), width="small"),
+        "Min_Per_Stint": st.column_config.NumberColumn(t("rot_agg_col_min_stint"), width="small"),
+        "PM_40": st.column_config.NumberColumn(t("rot_agg_col_pm40"), width="small"),
+        "Lineup_NP_40": st.column_config.NumberColumn(t("rot_agg_col_lnp40"), width="small"),
+        "Ind_NP_40": st.column_config.NumberColumn(t("rot_agg_col_inp40"), width="small"),
+    }
+    st.dataframe(tbl_styler, hide_index=True, use_container_width=False, height=(len(df_tbl) * 36) + 45, column_config=tbl_cfg)
+
+    # --- BLOC D: EXPORTAR A PDF ---
+    m_lbl_map = {
+        "presence": t("rot_agg_m_pres"), "pm": t("rot_m_pm"), "tot_np": t("rot_m_tot_np"),
+        "shoot": t("rot_m_shoot"), "tov": t("rot_m_tov"), "orb": t("rot_m_orb"), "ft": t("rot_m_ft"),
+    }
+    scope_txt = "" if (is_presence or is_pm) else f" ({t('rot_sc_lineup') if np_scope == 'Lineup' else t('rot_sc_ind')})"
+
+    pdf_bins = []
+    for p, p_bins in bins_data[:16]:
+        pr = profiles_map[p]
+        cells_pdf = []
+        for cell in p_bins:
+            bg, fg, txt = _agg_cell_style(cell, is_presence, is_pm, is_ind, max_abs)
+            cells_pdf.append({"b": cell["b"], "bg": bg, "fg": fg, "txt": txt})
+        pdf_bins.append({
+            "player": p,
+            "mpg": float(pr["MPG"]),
+            "start_pct": float(pr["Starter_Pct"]),
+            "cells": cells_pdf,
+        })
+
+    pdf_payload = {
+        "league": league,
+        "season": season,
+        "team": team_name,
+        "logo": team_icon,
+        "filter_label": filter_label,
+        "title": t("rot_agg_title"),
+        "subtitle": t("rot_agg_sub", n_games=n_games, ot_txt=ot_txt),
+        "metric_label": f"{m_lbl_map[metric_key]}{scope_txt}",
+        "heatmap_title": t("rot_agg_heatmap_title"),
+        "quarters_title": t("rot_agg_quarters_title"),
+        "table_title": t("rot_agg_table_title"),
+        "bins": pdf_bins,
+        "quarters": df_quarters.to_dict("records"),
+        "profiles": df_tbl.to_dict("records"),
+        "lbl_q": t("rot_agg_col_q"),
+        "lbl_shoot": t("factor_Shooting"),
+        "lbl_tov": t("factor_Turnovers"),
+        "lbl_orb": t("factor_Rebounding"),
+        "lbl_ft": t("factor_Free Throws"),
+        "lbl_player": t("col_player"),
+        "lbl_mpg": t("rot_agg_col_min_tot"),
+        "lbl_start": t("rot_agg_col_starter"),
+        "lbl_clutch": t("rot_agg_col_clutch"),
+        "lbl_stints": t("rot_agg_col_stints_pg"),
+        "lbl_mst": t("rot_agg_col_min_stint"),
+        "lbl_pm40": t("rot_agg_col_pm40"),
+        "lbl_lnp40": t("rot_agg_col_lnp40"),
+    }
+
+    agg_sig = f"{league}_{season}_{team_name}_{filter_label}_{metric_col}_{sort_mode}_{min_gp_rot}_{st.session_state.get('lang', 'CA')}"
+    safe_fname = re.sub(r"[^A-Za-z0-9_-]+", "_", f"Rotacions_Agregades_{team_name}_{league}_{season}_{metric_key}").strip("_")
+
+    st.markdown("---")
+    c_dl1, c_dl2, c_dl3 = st.columns([1, 1, 1])
+    with c_dl2:
+        if st.button(t("rot_agg_prep_pdf"), use_container_width=True, key=f"agg_rot_prep_pdf_{team_name}"):
+            st.session_state["agg_rot_pdf_ready"] = {
+                "sig": agg_sig,
+                "bytes": _generate_agg_rotations_pdf_bytes(json.dumps(pdf_payload, sort_keys=True)),
+                "fname": f"{safe_fname}.pdf",
+            }
+        ready_agg = st.session_state.get("agg_rot_pdf_ready")
+        if ready_agg and ready_agg["sig"] == agg_sig:
+            st.download_button(
+                label=t("rot_agg_dl_pdf"),
+                data=ready_agg["bytes"],
+                file_name=ready_agg["fname"],
+                mime="application/pdf",
+                use_container_width=True,
+                key=f"agg_rot_dl_pdf_{team_name}",
+            )

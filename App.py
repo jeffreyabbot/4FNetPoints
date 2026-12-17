@@ -11,7 +11,7 @@ from matplotlib.colors import LinearSegmentedColormap
 from translations import LANG_OPTIONS, t, col_label
 from player_card import render_player_card
 from team_card import render_team_card
-from rotations_view import render_rotations_view
+from rotations_view import render_rotations_view, render_aggregated_rotations_view
 
 #python -m streamlit run app.py   (para hacerlo funcionar)
 
@@ -779,6 +779,96 @@ def load_single_game_stints(file_path):
         return df if df is not None and not df.empty else None
     except Exception:
         return None
+@st.cache_data(max_entries=30, ttl=1800, show_spinner=False)
+def get_filtered_team_stints(team_name, league, season, allowed_opponents_tuple=None, result_filter="All", venue_filter="All"):
+    mask = (df_index['league'] == league) & (df_index['season'] == season) & \
+           ((df_index['t1'] == team_name) | (df_index['t2'] == team_name))
+    games = df_index[mask]
+
+    all_frames = []
+    n_games = 0
+    n_ot_games = 0
+    team_words = get_sig_words(team_name)
+    team_norm = normalize_str(team_name)
+
+    for g_idx, (_, row) in enumerate(games.iterrows()):
+        is_t1 = row['t1'] == team_name
+        if venue_filter == "Home" and not is_t1:
+            continue
+        if venue_filter == "Away" and is_t1:
+            continue
+
+        pts_self = row['pts1'] if is_t1 else row['pts2']
+        pts_opp = row['pts2'] if is_t1 else row['pts1']
+        if result_filter == "Win" and not (pts_self > pts_opp):
+            continue
+        if result_filter == "Loss" and not (pts_self < pts_opp):
+            continue
+
+        opp_team = row['t2'] if is_t1 else row['t1']
+        if allowed_opponents_tuple is not None:
+            opp_words = get_sig_words(opp_team)
+            if not any(len(opp_words & get_sig_words(allowed)) > 0 for allowed in allowed_opponents_tuple):
+                continue
+
+        df_st = load_single_game_stints(row['path'])
+        if df_st is None or df_st.empty:
+            continue
+
+        st_teams = df_st["Team"].dropna().unique().tolist()
+        matched_st_team = None
+        for st_t in st_teams:
+            if normalize_str(st_t) == team_norm:
+                matched_st_team = st_t
+                break
+        if not matched_st_team:
+            opp_norm = normalize_str(opp_team)
+            for st_t in st_teams:
+                nst = normalize_str(st_t)
+                if (team_norm in nst or nst in team_norm) and nst != opp_norm:
+                    matched_st_team = st_t
+                    break
+        if not matched_st_team and team_words:
+            best_ov = 0
+            for st_t in st_teams:
+                ov = len(team_words & get_sig_words(st_t))
+                if ov > best_ov:
+                    best_ov = ov
+                    matched_st_team = st_t
+
+        if not matched_st_team:
+            continue
+
+        df_t = df_st[df_st["Team"] == matched_st_team].copy()
+        if df_t.empty:
+            continue
+
+        n_games += 1
+        g_end = float(pd.to_numeric(df_st.get("Game_End_Min", 40.0), errors="coerce").max() or 40.0)
+        if g_end > 40.5:
+            n_ot_games += 1
+
+        df_t["Game_Idx"] = g_idx
+        df_t["Game_End_Min"] = g_end
+        df_t["Player"] = df_t["Player"].apply(clean_player_name)
+
+        num_cols = [
+            "Start_Min", "End_Min", "Plus_Minus",
+            "Lineup_Total_NP", "Lineup_Shooting", "Lineup_TOV", "Lineup_ORB", "Lineup_FT",
+            "Ind_Total_NP", "Ind_Shooting", "Ind_TOV", "Ind_ORB", "Ind_FT",
+        ]
+        for nc in num_cols:
+            if nc in df_t.columns:
+                df_t[nc] = pd.to_numeric(df_t[nc], errors="coerce").fillna(0.0)
+            else:
+                df_t[nc] = 0.0
+
+        all_frames.append(df_t)
+
+    if not all_frames:
+        return None, 0, 0
+
+    return pd.concat(all_frames, ignore_index=True), n_games, n_ot_games
     
 @st.cache_data(max_entries=40, ttl=3600, show_spinner=False)
 def get_h2h_stats(t1, t2, league, season):
@@ -3971,7 +4061,7 @@ if mode in ["season_agg", "h2h", "boxscores"]:
                 st.write(" • " + " | ".join(game_strings))
                 st.markdown("---")
 
-    nav_opts = ["Team Comparison", "Player Impact", "Rotations"] if mode == "boxscores" else ["Team Comparison", "Player Impact"]
+    nav_opts = ["Team Comparison", "Player Impact", "Rotations"] if mode in ["boxscores", "season_agg"] else ["Team Comparison", "Player Impact"]
     if st.session_state.get("main_scouting_navigation") not in nav_opts:
         st.session_state["main_scouting_navigation"] = "Team Comparison"
 
@@ -4181,6 +4271,38 @@ if mode in ["season_agg", "h2h", "boxscores"]:
             round_label=g_rnd,
             get_team_icon_fn=get_team_icon,
             norm_fn=normalize_str,
+        )
+    elif active_tab == "Rotations" and mode == "season_agg":
+        st.markdown("---")
+        is_h2h_agg = (t2 != "League Average") and (t1 != t2)
+        if is_h2h_agg:
+            rot_team = st.radio(
+                t("select_team_profile"),
+                [t1, t2],
+                horizontal=True,
+                key=f"agg_rot_team_sel_{t1}_{t2}",
+            )
+        else:
+            rot_team = t1
+
+        cur_allowed = allowed_opps if "allowed_opps" in locals() else None
+        df_agg_stints, n_stint_games, n_ot_games = get_filtered_team_stints(
+            rot_team,
+            league,
+            season,
+            allowed_opponents_tuple=cur_allowed,
+            result_filter=sel_res_agg,
+            venue_filter=sel_ven_agg,
+        )
+        render_aggregated_rotations_view(
+            df_stints=df_agg_stints,
+            n_games=n_stint_games,
+            n_ot_games=n_ot_games,
+            team_name=rot_team,
+            league=league,
+            season=season,
+            filter_label=filter_suffix.strip(),
+            get_team_icon_fn=get_team_icon,
         )
     elif active_tab == "Player Impact":
         st.markdown("---")
