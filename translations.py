@@ -2233,4 +2233,30 @@ LINEUPS_TRANSLATIONS = {
 
 for _lang_code, _entries in LINEUPS_TRANSLATIONS.items():
     TRANSLATIONS[_lang_code].update(_entries)
-    
+
+STINTS_OFF_DEF_TRANSLATIONS = {
+    "CA": {
+        "rot_phase": "Atac / Defensa",
+        "rot_ph_net": "Net (Atac + Def)",
+        "rot_ph_off": "Atac",
+        "rot_ph_def": "Defensa",
+        "rot_offdef_missing": "Aquests fitxers de stints encara no tenen el desglossament Atac/Defensa. Executa el generador i sincronitza per veure'l.",
+    },
+    "ES": {
+        "rot_phase": "Ataque / Defensa",
+        "rot_ph_net": "Neto (Atq + Def)",
+        "rot_ph_off": "Ataque",
+        "rot_ph_def": "Defensa",
+        "rot_offdef_missing": "Estos archivos de stints aún no tienen el desglose Ataque/Defensa. Ejecuta el generador y sincroniza para verlo.",
+    },
+    "EN": {
+        "rot_phase": "Offense / Defense",
+        "rot_ph_net": "Net (Off + Def)",
+        "rot_ph_off": "Offense",
+        "rot_ph_def": "Defense",
+        "rot_offdef_missing": "These stint files do not include the Offense/Defense split yet. Run the generator and sync to enable it.",
+    },
+}
+
+for _lang_code, _entries in STINTS_OFF_DEF_TRANSLATIONS.items():
+    TRANSLATIONS[_lang_code].update(_entries)

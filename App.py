@@ -855,7 +855,11 @@ def get_filtered_team_stints(team_name, league, season, allowed_opponents_tuple=
         num_cols = [
             "Start_Min", "End_Min", "Plus_Minus",
             "Lineup_Total_NP", "Lineup_Shooting", "Lineup_TOV", "Lineup_ORB", "Lineup_FT",
+            "Lineup_Off_NP", "Lineup_Off_Shooting", "Lineup_Off_TOV", "Lineup_Off_ORB", "Lineup_Off_FT",
+            "Lineup_Def_NP", "Lineup_Def_Shooting", "Lineup_Def_TOV", "Lineup_Def_ORB", "Lineup_Def_FT",
             "Ind_Total_NP", "Ind_Shooting", "Ind_TOV", "Ind_ORB", "Ind_FT",
+            "Ind_Off_NP", "Ind_Off_Shooting", "Ind_Off_TOV", "Ind_Off_ORB", "Ind_Off_FT",
+            "Ind_Def_NP", "Ind_Def_Shooting", "Ind_Def_TOV", "Ind_Def_ORB", "Ind_Def_FT",
         ]
         for nc in num_cols:
             if nc in df_t.columns:
@@ -967,6 +971,14 @@ def get_filtered_team_lineups(team_name, league, season, allowed_opponents_tuple
         if df_t.empty:
             continue
 
+        for lu_c in [
+            "Lineup_Off_NP", "Lineup_Off_Shooting", "Lineup_Off_TOV", "Lineup_Off_ORB", "Lineup_Off_FT",
+            "Lineup_Def_NP", "Lineup_Def_Shooting", "Lineup_Def_TOV", "Lineup_Def_ORB", "Lineup_Def_FT",
+        ]:
+            if lu_c not in df_t.columns:
+                df_t[lu_c] = 0.0
+            else:
+                df_t[lu_c] = pd.to_numeric(df_t[lu_c], errors="coerce").fillna(0.0)
         df_t["Game_Idx"] = g_idx
         all_frames.append(df_t)
 

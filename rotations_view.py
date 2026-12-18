@@ -13,6 +13,21 @@ from matplotlib.offsetbox import OffsetImage, AnnotationBbox
 
 from translations import t
 
+def _resolve_np_col(metric_key, np_scope, np_phase):
+    if metric_key == "presence":
+        return "Plus_Minus"
+    if metric_key == "pm":
+        return "Plus_Minus"
+    base_scope = "Lineup" if np_scope == "Lineup" else "Ind"
+    phase_mid = {"Net": "", "Off": "_Off", "Def": "_Def"}[np_phase]
+    m_suffix = {
+        "tot_np": "Total_NP" if np_phase == "Net" else "NP",
+        "shoot": "Shooting",
+        "tov": "TOV",
+        "orb": "ORB",
+        "ft": "FT",
+    }[metric_key]
+    return f"{base_scope}{phase_mid}_{m_suffix}"
 
 def _stint_palette(val, max_abs, is_pm=True):
     eps = 0.4 if is_pm else 0.08
@@ -128,10 +143,16 @@ def _build_plotly_team_rotations(df_t, team_name, accent_color, metric_col, is_p
         t_end = _fmt_clock(float(row["End_Min"]), is_end=True)
         pm_v = int(round(float(row["Plus_Minus"])))
         l_np = float(row.get("Lineup_Total_NP", 0.0))
+        l_off = float(row.get("Lineup_Off_NP", 0.0))
+        l_def = float(row.get("Lineup_Def_NP", 0.0))
         i_np = float(row.get("Ind_Total_NP", 0.0))
+        i_off = float(row.get("Ind_Off_NP", 0.0))
+        i_def = float(row.get("Ind_Def_NP", 0.0))
         hovers.append(
             f"<b>{p}</b><br>{t_start} → {t_end} ({dur:.1f} {t('rot_min_short')})<br>"
-            f"+/-: <b>{pm_v:+d}</b> | Lineup NP: <b>{l_np:+.2f}</b> | Ind NP: <b>{i_np:+.2f}</b>"
+            f"+/-: <b>{pm_v:+d}</b><br>"
+            f"Lineup NP: <b>{l_np:+.2f}</b> ({t('rot_ph_off')}: {l_off:+.2f} | {t('rot_ph_def')}: {l_def:+.2f})<br>"
+            f"Ind NP: <b>{i_np:+.2f}</b> ({t('rot_ph_off')}: {i_off:+.2f} | {t('rot_ph_def')}: {i_def:+.2f})"
         )
 
     fig = go.Figure()
@@ -350,7 +371,7 @@ def render_rotations_view(df_stints, t1, t2, pts1, pts2, league, season, round_l
     st.markdown(f"#### {t('rot_title')}")
     st.caption(t("rot_sub"))
 
-    c1, c2, c3 = st.columns([1.4, 1.3, 1.0])
+    c1, c2, c3, c4 = st.columns([1.25, 1.1, 1.15, 0.9])
     with c1:
         metric_key = st.selectbox(
             t("rot_metric"),
@@ -377,6 +398,17 @@ def render_rotations_view(df_stints, t1, t2, pts1, pts2, league, season, round_l
         else:
             np_scope = "Lineup"
     with c3:
+        if metric_key != "pm":
+            np_phase = st.radio(
+                t("rot_phase"),
+                ["Net", "Off", "Def"],
+                format_func=lambda x: {"Net": t("rot_ph_net"), "Off": t("rot_ph_off"), "Def": t("rot_ph_def")}[x],
+                horizontal=True,
+                key="rot_phase_radio",
+            )
+        else:
+            np_phase = "Net"
+    with c4:
         sort_mode = st.selectbox(
             t("rot_sort"),
             ["minutes", "entry"],
@@ -384,22 +416,12 @@ def render_rotations_view(df_stints, t1, t2, pts1, pts2, league, season, round_l
             key="rot_sort_sel",
         )
 
-    col_map = {
-        ("pm", "Lineup"): "Plus_Minus",
-        ("pm", "Ind"): "Plus_Minus",
-        ("tot_np", "Lineup"): "Lineup_Total_NP",
-        ("tot_np", "Ind"): "Ind_Total_NP",
-        ("shoot", "Lineup"): "Lineup_Shooting",
-        ("shoot", "Ind"): "Ind_Shooting",
-        ("tov", "Lineup"): "Lineup_TOV",
-        ("tov", "Ind"): "Ind_TOV",
-        ("orb", "Lineup"): "Lineup_ORB",
-        ("orb", "Ind"): "Ind_ORB",
-        ("ft", "Lineup"): "Lineup_FT",
-        ("ft", "Ind"): "Ind_FT",
-    }
-    metric_col = col_map[(metric_key, np_scope)]
     is_pm = (metric_key == "pm")
+    metric_col = _resolve_np_col(metric_key, np_scope, np_phase)
+    if np_phase != "Net" and metric_col not in df_stints.columns:
+        st.info(t("rot_offdef_missing"))
+        np_phase = "Net"
+        metric_col = _resolve_np_col(metric_key, np_scope, "Net")
 
     df_t1, df_t2 = _resolve_team_rows(df_stints, t1, t2, norm_fn)
     game_end_min = float(df_stints["Game_End_Min"].max()) if "Game_End_Min" in df_stints.columns else 40.0
@@ -447,7 +469,8 @@ def render_rotations_view(df_stints, t1, t2, pts1, pts2, league, season, round_l
         "pm": t("rot_m_pm"), "tot_np": t("rot_m_tot_np"), "shoot": t("rot_m_shoot"),
         "tov": t("rot_m_tov"), "orb": t("rot_m_orb"), "ft": t("rot_m_ft"),
     }
-    scope_txt = "" if is_pm else f" ({t('rot_sc_lineup') if np_scope == 'Lineup' else t('rot_sc_ind')})"
+    ph_lbl = {"Net": "Net", "Off": t("rot_ph_off"), "Def": t("rot_ph_def")}[np_phase]
+    scope_txt = "" if is_pm else f" ({t('rot_sc_lineup') if np_scope == 'Lineup' else t('rot_sc_ind')} · {ph_lbl})"
     pdf_payload = {
         "league": league,
         "season": season,
@@ -496,7 +519,12 @@ def _presence_palette(pres):
     return "#1e5c59", "#ffffff"
 
 
-def _compute_agg_player_profiles(df_stints):
+def _compute_agg_player_profiles(df_stints, np_phase="Net"):
+    l_col = "Lineup_Total_NP" if np_phase == "Net" else f"Lineup_{np_phase}_NP"
+    i_col = "Ind_Total_NP" if np_phase == "Net" else f"Ind_{np_phase}_NP"
+    has_l_col = l_col in df_stints.columns
+    has_i_col = i_col in df_stints.columns
+
     rows = []
     for player, df_p in df_stints.groupby("Player"):
         if not player or any(k in str(player).upper() for k in ["TEAM", "EQUIP", "TOTAL"]):
@@ -529,8 +557,8 @@ def _compute_agg_player_profiles(df_stints):
                     continue
                 total_min += dur
                 pm_tot += float(r["Plus_Minus"])
-                lnp_tot += float(r["Lineup_Total_NP"])
-                inp_tot += float(r["Ind_Total_NP"])
+                lnp_tot += float(r[l_col]) if has_l_col else float(r["Lineup_Total_NP"])
+                inp_tot += float(r[i_col]) if has_i_col else float(r["Ind_Total_NP"])
                 if s <= 0.15:
                     has_start = True
                 clutch_ov_tot += max(0.0, min(e, g_end) - max(s, 35.0))
@@ -568,12 +596,14 @@ def _compute_agg_player_profiles(df_stints):
     return pd.DataFrame(rows)
 
 
-def _compute_agg_quarters(df_stints, n_games, n_ot_games):
+def _compute_agg_quarters(df_stints, n_games, n_ot_games, np_phase="Net"):
     quarters = [("Q1", 0.0, 10.0, False), ("Q2", 10.0, 20.0, False), ("Q3", 20.0, 30.0, False), ("Q4", 30.0, 40.0, False)]
     if n_ot_games > 0:
         quarters.append((f"OT ({n_ot_games})", 40.0, 999.0, True))
 
-    metric_cols = ["Plus_Minus", "Lineup_Total_NP", "Lineup_Shooting", "Lineup_TOV", "Lineup_ORB", "Lineup_FT"]
+    ph_prefix = {"Net": "Lineup", "Off": "Lineup_Off", "Def": "Lineup_Def"}[np_phase]
+    tot_col = "Lineup_Total_NP" if np_phase == "Net" else f"{ph_prefix}_NP"
+    metric_cols = ["Plus_Minus", tot_col, f"{ph_prefix}_Shooting", f"{ph_prefix}_TOV", f"{ph_prefix}_ORB", f"{ph_prefix}_FT"]
     out = []
 
     for q_lbl, q_s, q_e, is_ot in quarters:
@@ -608,6 +638,8 @@ def _compute_agg_quarters(df_stints, n_games, n_ot_games):
             avg_on_court = max(1.0, tot_ov / q_len)
 
             for m in metric_cols:
+                if m not in df_g.columns:
+                    continue
                 vals = df_g[m].values
                 q_sum = sum(ov * (v / dur) for ov, v, dur in zip(ovs, vals, durs) if ov > 0 and dur > 0.02)
                 acc[m] += q_sum / avg_on_court
@@ -615,17 +647,21 @@ def _compute_agg_quarters(df_stints, n_games, n_ot_games):
         out.append({
             "Quarter": q_lbl,
             "Plus_Minus": acc["Plus_Minus"] / denom_games,
-            "Total_NP": acc["Lineup_Total_NP"] / denom_games,
-            "Shooting": acc["Lineup_Shooting"] / denom_games,
-            "TOV": acc["Lineup_TOV"] / denom_games,
-            "ORB": acc["Lineup_ORB"] / denom_games,
-            "FT": acc["Lineup_FT"] / denom_games,
+            "Total_NP": acc[tot_col] / denom_games,
+            "Shooting": acc[f"{ph_prefix}_Shooting"] / denom_games,
+            "TOV": acc[f"{ph_prefix}_TOV"] / denom_games,
+            "ORB": acc[f"{ph_prefix}_ORB"] / denom_games,
+            "FT": acc[f"{ph_prefix}_FT"] / denom_games,
         })
 
     return pd.DataFrame(out)
 
 
-def _compute_agg_bins(df_stints, players_order, n_games, metric_col, is_presence, is_pm, is_ind):
+def _compute_agg_bins(df_stints, players_order, n_games, metric_col, is_presence, is_pm, is_ind, np_phase="Net"):
+    l_np_col = "Lineup_Total_NP" if np_phase == "Net" else f"Lineup_{np_phase}_NP"
+    i_np_col = "Ind_Total_NP" if np_phase == "Net" else f"Ind_{np_phase}_NP"
+    has_lnp = l_np_col in df_stints.columns
+    has_inp = i_np_col in df_stints.columns
     bins_data = []
     max_rates = []
 
@@ -653,8 +689,8 @@ def _compute_agg_bins(df_stints, players_order, n_games, metric_col, is_presence
                         games_set.add(int(r["Game_Idx"]))
                     frac = ov / dur
                     w_pm += float(r["Plus_Minus"]) * frac
-                    w_lnp += float(r["Lineup_Total_NP"]) * frac
-                    w_inp += float(r["Ind_Total_NP"]) * frac
+                    w_lnp += float(r[l_np_col] if has_lnp else r["Lineup_Total_NP"]) * frac
+                    w_inp += float(r[i_np_col] if has_inp else r["Ind_Total_NP"]) * frac
                     if not is_presence:
                         w_metric += float(r[metric_col]) * frac
 
@@ -957,12 +993,7 @@ def _render_agg_rot_tab(df_stints, n_games, n_ot_games, team_name, league, seaso
     st.markdown(f"#### {t('rot_agg_title')}")
     st.caption(t("rot_agg_sub", n_games=n_games, ot_txt=ot_txt))
 
-    df_profiles = _compute_agg_player_profiles(df_stints)
-    if df_profiles.empty:
-        st.info(t("rot_agg_no_data"))
-        return
-
-    c1, c2, c3, c4 = st.columns([1.4, 1.2, 1.0, 0.9])
+    c1, c2, c3 = st.columns([1.4, 1.0, 0.9])
     with c1:
         metric_key = st.selectbox(
             t("rot_metric"),
@@ -979,17 +1010,6 @@ def _render_agg_rot_tab(df_stints, n_games, n_ot_games, team_name, league, seaso
             key=f"agg_rot_metric_{team_name}",
         )
     with c2:
-        if metric_key not in ("presence", "pm"):
-            np_scope = st.radio(
-                t("rot_scope"),
-                ["Lineup", "Ind"],
-                format_func=lambda x: t("rot_sc_lineup") if x == "Lineup" else t("rot_sc_ind"),
-                horizontal=True,
-                key=f"agg_rot_scope_{team_name}",
-            )
-        else:
-            np_scope = "Lineup"
-    with c3:
         sort_mode = st.selectbox(
             t("rot_sort"),
             ["minutes", "starter", "clutch"],
@@ -1000,8 +1020,8 @@ def _render_agg_rot_tab(df_stints, n_games, n_ot_games, team_name, league, seaso
             }[x],
             key=f"agg_rot_sort_{team_name}",
         )
-    with c4:
-        max_gp_p = max(1, int(df_profiles["GP"].max()))
+    with c3:
+        max_gp_p = max(1, int(df_stints.groupby("Player")["Game_Idx"].nunique().max() or 1))
         min_gp_rot = st.number_input(
             t("rot_agg_min_gp"),
             min_value=1,
@@ -1010,6 +1030,44 @@ def _render_agg_rot_tab(df_stints, n_games, n_ot_games, team_name, league, seaso
             step=1,
             key=f"agg_rot_mingp_{team_name}",
         )
+
+    if metric_key not in ("presence", "pm"):
+        c_sc, c_ph = st.columns(2)
+        with c_sc:
+            np_scope = st.radio(
+                t("rot_scope"),
+                ["Lineup", "Ind"],
+                format_func=lambda x: t("rot_sc_lineup") if x == "Lineup" else t("rot_sc_ind"),
+                horizontal=True,
+                key=f"agg_rot_scope_{team_name}",
+            )
+        with c_ph:
+            np_phase = st.radio(
+                t("rot_phase"),
+                ["Net", "Off", "Def"],
+                format_func=lambda x: {"Net": t("rot_ph_net"), "Off": t("rot_ph_off"), "Def": t("rot_ph_def")}[x],
+                horizontal=True,
+                key=f"agg_rot_phase_{team_name}",
+            )
+    else:
+        np_scope = "Lineup"
+        np_phase = "Net"
+
+    is_presence = (metric_key == "presence")
+    is_pm = (metric_key == "pm")
+    metric_col = _resolve_np_col(metric_key, np_scope, np_phase)
+
+    if np_phase != "Net" and (metric_col not in df_stints.columns or float(df_stints["Lineup_Off_NP"].abs().sum()) == 0 and float(df_stints["Lineup_Def_NP"].abs().sum()) == 0):
+        st.info(t("rot_offdef_missing"))
+        np_phase = "Net"
+        metric_col = _resolve_np_col(metric_key, np_scope, "Net")
+
+    is_ind = (np_scope == "Ind") and not (is_presence or is_pm)
+
+    df_profiles = _compute_agg_player_profiles(df_stints, np_phase=np_phase)
+    if df_profiles.empty:
+        st.info(t("rot_agg_no_data"))
+        return
 
     df_filt = df_profiles[df_profiles["GP"] >= min_gp_rot].copy()
     if df_filt.empty:
@@ -1024,22 +1082,7 @@ def _render_agg_rot_tab(df_stints, n_games, n_ot_games, team_name, league, seaso
 
     players_order = df_filt["Player"].tolist()
     profiles_map = {r["Player"]: r for _, r in df_filt.iterrows()}
-
-    col_map = {
-        ("presence", "Lineup"): "Plus_Minus",
-        ("pm", "Lineup"): "Plus_Minus",
-        ("tot_np", "Lineup"): "Lineup_Total_NP", ("tot_np", "Ind"): "Ind_Total_NP",
-        ("shoot", "Lineup"): "Lineup_Shooting", ("shoot", "Ind"): "Ind_Shooting",
-        ("tov", "Lineup"): "Lineup_TOV", ("tov", "Ind"): "Ind_TOV",
-        ("orb", "Lineup"): "Lineup_ORB", ("orb", "Ind"): "Ind_ORB",
-        ("ft", "Lineup"): "Lineup_FT", ("ft", "Ind"): "Ind_FT",
-    }
-    is_presence = (metric_key == "presence")
-    is_pm = (metric_key == "pm")
-    is_ind = (np_scope == "Ind") and not (is_presence or is_pm)
-    metric_col = col_map[(metric_key, np_scope)]
-
-    bins_data, max_abs = _compute_agg_bins(df_stints, players_order, n_games, metric_col, is_presence, is_pm, is_ind)
+    bins_data, max_abs = _compute_agg_bins(df_stints, players_order, n_games, metric_col, is_presence, is_pm, is_ind, np_phase=np_phase)
 
     team_icon = get_team_icon_fn(team_name, league)
     logo_img = f'<img src="{team_icon}" style="height:36px; width:auto; object-fit:contain;">' if team_icon else ""
@@ -1063,7 +1106,7 @@ def _render_agg_rot_tab(df_stints, n_games, n_ot_games, team_name, league, seaso
         st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False}, key=f"agg_rot_chart_{team_name}_{metric_col}_{sort_mode}_{min_gp_rot}")
 
     # --- BLOC B: BALANÇ PER QUARTS ---
-    df_quarters = _compute_agg_quarters(df_stints, n_games, n_ot_games)
+    df_quarters = _compute_agg_quarters(df_stints, n_games, n_ot_games, np_phase=np_phase)
     if not df_quarters.empty:
         st.markdown(f"#### {t('rot_agg_quarters_title')}")
         q_fmt = {c: "{:+.2f}" for c in ["Plus_Minus", "Total_NP", "Shooting", "TOV", "ORB", "FT"]}
@@ -1120,7 +1163,8 @@ def _render_agg_rot_tab(df_stints, n_games, n_ot_games, team_name, league, seaso
         "presence": t("rot_agg_m_pres"), "pm": t("rot_m_pm"), "tot_np": t("rot_m_tot_np"),
         "shoot": t("rot_m_shoot"), "tov": t("rot_m_tov"), "orb": t("rot_m_orb"), "ft": t("rot_m_ft"),
     }
-    scope_txt = "" if (is_presence or is_pm) else f" ({t('rot_sc_lineup') if np_scope == 'Lineup' else t('rot_sc_ind')})"
+    ph_lbl = {"Net": "Net", "Off": t("rot_ph_off"), "Def": t("rot_ph_def")}[np_phase]
+    scope_txt = "" if (is_presence or is_pm) else f" ({t('rot_sc_lineup') if np_scope == 'Lineup' else t('rot_sc_ind')} · {ph_lbl})"
 
     pdf_bins = []
     for p, p_bins in bins_data[:16]:
@@ -1166,7 +1210,7 @@ def _render_agg_rot_tab(df_stints, n_games, n_ot_games, team_name, league, seaso
         "lbl_lnp40": t("rot_agg_col_lnp40"),
     }
 
-    agg_sig = f"{league}_{season}_{team_name}_{filter_label}_{metric_col}_{sort_mode}_{min_gp_rot}_{st.session_state.get('lang', 'CA')}"
+    agg_sig = f"{league}_{season}_{team_name}_{filter_label}_{metric_col}_{sort_mode}_{min_gp_rot}_{np_phase}_{st.session_state.get('lang', 'CA')}"
     safe_fname = re.sub(r"[^A-Za-z0-9_-]+", "_", f"Rotacions_Agregades_{team_name}_{league}_{season}_{metric_key}").strip("_")
 
     st.markdown("---")
@@ -1191,12 +1235,13 @@ def _render_agg_rot_tab(df_stints, n_games, n_ot_games, team_name, league, seaso
 _LU_SUM_COLS = [
     "Plus_Minus", "Pts_For", "Pts_Against",
     "Lineup_Total_NP", "Lineup_Shooting", "Lineup_TOV", "Lineup_ORB", "Lineup_FT",
+    "Lineup_Off_NP", "Lineup_Off_Shooting", "Lineup_Off_TOV", "Lineup_Off_ORB", "Lineup_Off_FT",
+    "Lineup_Def_NP", "Lineup_Def_Shooting", "Lineup_Def_TOV", "Lineup_Def_ORB", "Lineup_Def_FT",
     "FGA_Off", "FGM_Off", "F3A_Off", "F3M_Off", "FTA_Off", "FTM_Off", "ORB_Off", "DRB_Off", "TOV_Off",
     "FGA_Def", "FGM_Def", "F3A_Def", "F3M_Def", "FTA_Def", "FTM_Def", "ORB_Def", "DRB_Def", "TOV_Def",
 ]
 
-
-def _finalize_lu_metrics(acc, total_team_min):
+def _finalize_lu_metrics(acc, total_team_min, np_phase="Net"):
     mins = acc["MIN"]
     poss_off = acc["FGA_Off"] + 0.44 * acc["FTA_Off"] - acc["ORB_Off"] + acc["TOV_Off"]
     poss_def = acc["FGA_Def"] + 0.44 * acc["FTA_Def"] - acc["ORB_Def"] + acc["TOV_Def"]
@@ -1204,6 +1249,9 @@ def _finalize_lu_metrics(acc, total_team_min):
     def_rtg = (100.0 * acc["Pts_Against"] / poss_def) if poss_def > 0.5 else 0.0
     tov_den = acc["FGA_Off"] + 0.44 * acc["FTA_Off"] + acc["TOV_Off"]
     orb_den = acc["ORB_Off"] + acc["DRB_Def"]
+
+    pre = {"Net": "Lineup", "Off": "Lineup_Off", "Def": "Lineup_Def"}[np_phase]
+    tot_k = "Lineup_Total_NP" if np_phase == "Net" else f"{pre}_NP"
     return {
         "GP": len(acc["games"]),
         "MIN": mins,
@@ -1216,15 +1264,15 @@ def _finalize_lu_metrics(acc, total_team_min):
         "Opp_eFG%": ((acc["FGM_Def"] + 0.5 * acc["F3M_Def"]) / acc["FGA_Def"]) if acc["FGA_Def"] > 0 else 0.0,
         "TO%": (acc["TOV_Off"] / tov_den) if tov_den > 0 else 0.0,
         "ORB%": (acc["ORB_Off"] / orb_den) if orb_den > 0 else 0.0,
-        "NP_40": (acc["Lineup_Total_NP"] / mins * 40.0) if mins > 0.1 else 0.0,
-        "Shoot_40": (acc["Lineup_Shooting"] / mins * 40.0) if mins > 0.1 else 0.0,
-        "TOV_40": (acc["Lineup_TOV"] / mins * 40.0) if mins > 0.1 else 0.0,
-        "ORB_40": (acc["Lineup_ORB"] / mins * 40.0) if mins > 0.1 else 0.0,
-        "FT_40": (acc["Lineup_FT"] / mins * 40.0) if mins > 0.1 else 0.0,
+        "NP_40": (acc.get(tot_k, 0.0) / mins * 40.0) if mins > 0.1 else 0.0,
+        "Shoot_40": (acc.get(f"{pre}_Shooting", 0.0) / mins * 40.0) if mins > 0.1 else 0.0,
+        "TOV_40": (acc.get(f"{pre}_TOV", 0.0) / mins * 40.0) if mins > 0.1 else 0.0,
+        "ORB_40": (acc.get(f"{pre}_ORB", 0.0) / mins * 40.0) if mins > 0.1 else 0.0,
+        "FT_40": (acc.get(f"{pre}_FT", 0.0) / mins * 40.0) if mins > 0.1 else 0.0,
     }
 
 
-def _aggregate_combos(df_lu, combo_size):
+def _aggregate_combos(df_lu, combo_size, np_phase="Net"):
     df_5 = df_lu[df_lu["Num_Players"] == 5].copy()
     if df_5.empty:
         return pd.DataFrame()
@@ -1249,17 +1297,18 @@ def _aggregate_combos(df_lu, combo_size):
             b["MIN"] += dur
             b["games"].add(g_id)
             for c in _LU_SUM_COLS:
-                b[c] += float(r[c])
+                if c in r:
+                    b[c] += float(r[c])
 
     out = []
     for comb, acc in buckets.items():
-        row_m = _finalize_lu_metrics(acc, total_team_min)
+        row_m = _finalize_lu_metrics(acc, total_team_min, np_phase=np_phase)
         row_m["Combo"] = " + ".join(comb)
         out.append(row_m)
     return pd.DataFrame(out)
 
 
-def _compute_on_off(df_lu):
+def _compute_on_off(df_lu, np_phase="Net"):
     df_v = df_lu.copy()
     df_v["_dur"] = df_v["End_Min"] - df_v["Start_Min"]
     df_v = df_v[df_v["_dur"] > 0.01]
@@ -1268,7 +1317,7 @@ def _compute_on_off(df_lu):
 
     tot = {"MIN": float(df_v["_dur"].sum()), "games": set(df_v["Game_Idx"].astype(int).tolist())}
     for c in _LU_SUM_COLS:
-        tot[c] = float(df_v[c].sum())
+        tot[c] = float(df_v[c].sum()) if c in df_v.columns else 0.0
 
     on_buckets = {}
     for _, r in df_v.iterrows():
@@ -1285,7 +1334,8 @@ def _compute_on_off(df_lu):
             b["MIN"] += dur
             b["games"].add(g_id)
             for c in _LU_SUM_COLS:
-                b[c] += float(r[c])
+                if c in r:
+                    b[c] += float(r[c])
 
     rows = []
     for p, on_acc in on_buckets.items():
@@ -1293,8 +1343,8 @@ def _compute_on_off(df_lu):
         for c in _LU_SUM_COLS:
             off_acc[c] = tot[c] - on_acc[c]
 
-        m_on = _finalize_lu_metrics(on_acc, tot["MIN"])
-        m_off = _finalize_lu_metrics(off_acc, tot["MIN"])
+        m_on = _finalize_lu_metrics(on_acc, tot["MIN"], np_phase=np_phase)
+        m_off = _finalize_lu_metrics(off_acc, tot["MIN"], np_phase=np_phase)
         has_off = off_acc["MIN"] >= 1.0
 
         rows.append({
@@ -1314,7 +1364,6 @@ def _compute_on_off(df_lu):
             "Diff_NP": (m_on["NP_40"] - m_off["NP_40"]) if has_off else 0.0,
         })
     return pd.DataFrame(rows)
-
 
 @st.cache_data(max_entries=10, ttl=600, show_spinner=False)
 def _generate_lineups_pdf_bytes(payload_json):
@@ -1424,10 +1473,19 @@ def _render_lineups_section(df_lineups, n_games, team_name, league, season, filt
             horizontal=True,
             key=f"lu_view_type_{team_name}",
         )
-
+    lu_phase = st.radio(
+        t("rot_phase"),
+        ["Net", "Off", "Def"],
+        format_func=lambda x: {"Net": t("rot_ph_net"), "Off": t("rot_ph_off"), "Def": t("rot_ph_def")}[x],
+        horizontal=True,
+        key=f"lu_phase_{team_name}",
+    )
+    if lu_phase != "Net" and (float(df_lineups.get("Lineup_Off_NP", pd.Series([0])).abs().sum()) == 0 and float(df_lineups.get("Lineup_Def_NP", pd.Series([0])).abs().sum()) == 0):
+        st.info(t("rot_offdef_missing"))
+        lu_phase = "Net"
     if view_type in ("5man", "2man", "3man"):
         sz = {"5man": 5, "2man": 2, "3man": 3}[view_type]
-        df_c = _aggregate_combos(df_lineups, sz)
+        df_c = _aggregate_combos(df_lineups, sz, np_phase=lu_phase)
         if df_c.empty:
             st.info(t("lu_no_data"))
             return
@@ -1480,7 +1538,7 @@ def _render_lineups_section(df_lineups, n_games, team_name, league, season, filt
         st.dataframe(styler, hide_index=True, use_container_width=False, height=(len(df_show) * 36) + 45, column_config=cfg)
 
     else:
-        df_oo = _compute_on_off(df_lineups)
+        df_oo = _compute_on_off(df_lineups, np_phase=lu_phase)
         if df_oo.empty:
             st.info(t("lu_no_data"))
             return
@@ -1529,27 +1587,28 @@ def _render_lineups_section(df_lineups, n_games, team_name, league, season, filt
         st.dataframe(styler, hide_index=True, use_container_width=False, height=(len(df_show) * 36) + 45, column_config=cfg)
 
     # --- EXPORTAR QUINTETS I ON/OFF A PDF ---
-    df5_all = _aggregate_combos(df_lineups, 5)
-    df2_all = _aggregate_combos(df_lineups, 2)
-    dfoo_all = _compute_on_off(df_lineups)
+    df5_all = _aggregate_combos(df_lineups, 5, np_phase=lu_phase)
+    df2_all = _aggregate_combos(df_lineups, 2, np_phase=lu_phase)
+    dfoo_all = _compute_on_off(df_lineups, np_phase=lu_phase)
 
     top5 = df5_all.sort_values("MIN", ascending=False).head(9).to_dict("records") if not df5_all.empty else []
     top2 = df2_all.sort_values("MIN", ascending=False).head(9).to_dict("records") if not df2_all.empty else []
     onoff_pdf = dfoo_all.sort_values("Diff_Net", ascending=False).head(12).to_dict("records") if not dfoo_all.empty else []
 
+    ph_lbl = {"Net": "Net", "Off": t("rot_ph_off"), "Def": t("rot_ph_def")}[lu_phase]
     lu_payload = {
         "league": league, "season": season, "team": team_name,
         "logo": get_team_icon_fn(team_name, league),
         "filter_label": filter_label,
         "games_badge": f"{n_games} {t('pc_games')}",
         "title": t("lu_pdf_title"),
-        "subtitle": f"{t('lu_pdf_top5')} · {t('lu_pdf_top2')} · {t('lu_pdf_onoff')}",
+        "subtitle": f"{t('lu_pdf_top5')} · {t('lu_pdf_top2')} · {t('lu_pdf_onoff')} ({ph_lbl})",
         "lbl_top5": t("lu_pdf_top5"), "lbl_top2": t("lu_pdf_top2"), "lbl_onoff": t("lu_pdf_onoff"),
         "lbl_combo": t("lu_col_combo"), "lbl_player": t("col_player"),
         "top5": top5, "top2": top2, "onoff": onoff_pdf,
     }
-    lu_sig = f"{league}_{season}_{team_name}_{filter_label}_{n_games}_{st.session_state.get('lang', 'CA')}"
-    safe_fname = re.sub(r"[^A-Za-z0-9_-]+", "_", f"Quintets_OnOff_{team_name}_{league}_{season}").strip("_")
+    lu_sig = f"{league}_{season}_{team_name}_{filter_label}_{n_games}_{lu_phase}_{st.session_state.get('lang', 'CA')}"
+    safe_fname = re.sub(r"[^A-Za-z0-9_-]+", "_", f"Quintets_OnOff_{team_name}_{league}_{season}_{lu_phase}").strip("_")
 
     st.markdown("---")
     c_dl1, c_dl2, c_dl3 = st.columns([1, 1, 1])
