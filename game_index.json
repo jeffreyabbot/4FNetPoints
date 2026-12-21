@@ -4785,6 +4785,105 @@
         "path": "informes_data/ACB/2026-27/Regular_Season/raw/boxscore_full_analysis_105482_ACB.parquet"
     },
     {
+        "league": "ACB",
+        "season": "2026-27",
+        "phase": "Regular Season - ACB",
+        "round": "Round 13",
+        "t1": "UCAM Murcia",
+        "t2": "Recoletas Salud San Pablo Burgos",
+        "pts1": 104,
+        "pts2": 80,
+        "path": "informes_data/ACB/2026-27/Regular_Season/raw/boxscore_full_analysis_105483_ACB.parquet"
+    },
+    {
+        "league": "ACB",
+        "season": "2026-27",
+        "phase": "Regular Season - ACB",
+        "round": "Round 13",
+        "t1": "Unicaja",
+        "t2": "Asisa Joventut",
+        "pts1": 115,
+        "pts2": 98,
+        "path": "informes_data/ACB/2026-27/Regular_Season/raw/boxscore_full_analysis_105484_ACB.parquet"
+    },
+    {
+        "league": "ACB",
+        "season": "2026-27",
+        "phase": "Regular Season - ACB",
+        "round": "Round 13",
+        "t1": "iLERNA Lleida",
+        "t2": "R\u00edo Breog\u00e1n",
+        "pts1": 95,
+        "pts2": 91,
+        "path": "informes_data/ACB/2026-27/Regular_Season/raw/boxscore_full_analysis_105485_ACB.parquet"
+    },
+    {
+        "league": "ACB",
+        "season": "2026-27",
+        "phase": "Regular Season - ACB",
+        "round": "Round 13",
+        "t1": "Kids&Us Manresa",
+        "t2": "FIATC Girona",
+        "pts1": 91,
+        "pts2": 92,
+        "path": "informes_data/ACB/2026-27/Regular_Season/raw/boxscore_full_analysis_105486_ACB.parquet"
+    },
+    {
+        "league": "ACB",
+        "season": "2026-27",
+        "phase": "Regular Season - ACB",
+        "round": "Round 13",
+        "t1": "Monbus Obradoiro",
+        "t2": "Leyma Coru\u00f1a",
+        "pts1": 91,
+        "pts2": 79,
+        "path": "informes_data/ACB/2026-27/Regular_Season/raw/boxscore_full_analysis_105487_ACB.parquet"
+    },
+    {
+        "league": "ACB",
+        "season": "2026-27",
+        "phase": "Regular Season - ACB",
+        "round": "Round 13",
+        "t1": "Valencia Basket",
+        "t2": "La Laguna Tenerife",
+        "pts1": 91,
+        "pts2": 97,
+        "path": "informes_data/ACB/2026-27/Regular_Season/raw/boxscore_full_analysis_105488_ACB.parquet"
+    },
+    {
+        "league": "ACB",
+        "season": "2026-27",
+        "phase": "Regular Season - ACB",
+        "round": "Round 13",
+        "t1": "Surne Bilbao",
+        "t2": "Bar\u00e7a",
+        "pts1": 92,
+        "pts2": 91,
+        "path": "informes_data/ACB/2026-27/Regular_Season/raw/boxscore_full_analysis_105489_ACB.parquet"
+    },
+    {
+        "league": "ACB",
+        "season": "2026-27",
+        "phase": "Regular Season - ACB",
+        "round": "Round 13",
+        "t1": "Kosner Baskonia",
+        "t2": "MoraBanc Andorra",
+        "pts1": 100,
+        "pts2": 81,
+        "path": "informes_data/ACB/2026-27/Regular_Season/raw/boxscore_full_analysis_105490_ACB.parquet"
+    },
+    {
+        "league": "ACB",
+        "season": "2026-27",
+        "phase": "Regular Season - ACB",
+        "round": "Round 13",
+        "t1": "Casademont Zaragoza",
+        "t2": "Real Madrid",
+        "pts1": 84,
+        "pts2": 90,
+        "path": "informes_data/ACB/2026-27/Regular_Season/raw/boxscore_full_analysis_105491_ACB.parquet"
+    },
+    {
         "league": "Euroleague",
         "season": "2025-26",
         "phase": "Playoffs",
@@ -16060,6 +16159,105 @@
         "path": "informes_data/Primera FEB/2026-27/Regular_Season/raw/boxscore_full_analysis_2535823_LIGAREGULAR\u00daNICO.parquet"
     },
     {
+        "league": "Primera FEB",
+        "season": "2026-27",
+        "phase": "Regular Season - \u00daNICO",
+        "round": "Round 12",
+        "t1": "HLA ALICANTE",
+        "t2": "CAJASOL COTO C\u00d3RDOBA",
+        "pts1": 78,
+        "pts2": 68,
+        "path": "informes_data/Primera FEB/2026-27/Regular_Season/raw/boxscore_full_analysis_2535824_LIGAREGULAR\u00daNICO.parquet"
+    },
+    {
+        "league": "Primera FEB",
+        "season": "2026-27",
+        "phase": "Regular Season - \u00daNICO",
+        "round": "Round 12",
+        "t1": "FIBWI MALLORCA BASQUET PALMA",
+        "t2": "IBEROLEA PALENCIA",
+        "pts1": 73,
+        "pts2": 89,
+        "path": "informes_data/Primera FEB/2026-27/Regular_Season/raw/boxscore_full_analysis_2535825_LIGAREGULAR\u00daNICO.parquet"
+    },
+    {
+        "league": "Primera FEB",
+        "season": "2026-27",
+        "phase": "Regular Season - \u00daNICO",
+        "round": "Round 12",
+        "t1": "GRUPO URETA TIZONA BURGOS",
+        "t2": "MOVISTAR ESTUDIANTES",
+        "pts1": 87,
+        "pts2": 96,
+        "path": "informes_data/Primera FEB/2026-27/Regular_Season/raw/boxscore_full_analysis_2535826_LIGAREGULAR\u00daNICO.parquet"
+    },
+    {
+        "league": "Primera FEB",
+        "season": "2026-27",
+        "phase": "Regular Season - \u00daNICO",
+        "round": "Round 12",
+        "t1": "COVIRAN GRANADA",
+        "t2": "TALIS MENORCA",
+        "pts1": 81,
+        "pts2": 83,
+        "path": "informes_data/Primera FEB/2026-27/Regular_Season/raw/boxscore_full_analysis_2535827_LIGAREGULAR\u00daNICO.parquet"
+    },
+    {
+        "league": "Primera FEB",
+        "season": "2026-27",
+        "phase": "Regular Season - \u00daNICO",
+        "round": "Round 12",
+        "t1": "INVEREADY ASKATUAK GIPUZKOA",
+        "t2": "CAJA RURAL CB ZAMORA",
+        "pts1": 78,
+        "pts2": 95,
+        "path": "informes_data/Primera FEB/2026-27/Regular_Season/raw/boxscore_full_analysis_2535828_LIGAREGULAR\u00daNICO.parquet"
+    },
+    {
+        "league": "Primera FEB",
+        "season": "2026-27",
+        "phase": "Regular Season - \u00daNICO",
+        "round": "Round 12",
+        "t1": "PARTIZ\u00c1N DE FUENLABRADA",
+        "t2": "PALMER BASKET MALLORCA PALMA",
+        "pts1": 91,
+        "pts2": 83,
+        "path": "informes_data/Primera FEB/2026-27/Regular_Season/raw/boxscore_full_analysis_2535829_LIGAREGULAR\u00daNICO.parquet"
+    },
+    {
+        "league": "Primera FEB",
+        "season": "2026-27",
+        "phase": "Regular Season - \u00daNICO",
+        "round": "Round 12",
+        "t1": "CLUB OURENSE BALONCESTO",
+        "t2": "BUENO ARENAS ALBACETE BASKET",
+        "pts1": 92,
+        "pts2": 99,
+        "path": "informes_data/Primera FEB/2026-27/Regular_Season/raw/boxscore_full_analysis_2535830_LIGAREGULAR\u00daNICO.parquet"
+    },
+    {
+        "league": "Primera FEB",
+        "season": "2026-27",
+        "phase": "Regular Season - \u00daNICO",
+        "round": "Round 12",
+        "t1": "ALIMERKA OVIEDO BALONCESTO",
+        "t2": "INSOLAC CAJA 87",
+        "pts1": 99,
+        "pts2": 71,
+        "path": "informes_data/Primera FEB/2026-27/Regular_Season/raw/boxscore_full_analysis_2535831_LIGAREGULAR\u00daNICO.parquet"
+    },
+    {
+        "league": "Primera FEB",
+        "season": "2026-27",
+        "phase": "Regular Season - \u00daNICO",
+        "round": "Round 12",
+        "t1": "CAJASIETE GRAN CANARIA",
+        "t2": "GRUPO ALEGA CANTABRIA",
+        "pts1": 100,
+        "pts2": 82,
+        "path": "informes_data/Primera FEB/2026-27/Regular_Season/raw/boxscore_full_analysis_2535832_LIGAREGULAR\u00daNICO.parquet"
+    },
+    {
         "league": "Segunda FEB",
         "season": "2025-26",
         "phase": "Regular Season - ESTE",
@@ -21221,6 +21419,72 @@
     {
         "league": "Segunda FEB",
         "season": "2026-27",
+        "phase": "Regular Season - A",
+        "round": "Round 12",
+        "t1": "CLUB BALONCESTO TOLEDO BASKET",
+        "t2": "IREN BCBADAJOZ",
+        "pts1": 82,
+        "pts2": 78,
+        "path": "informes_data/Segunda FEB/2026-27/Regular_Season/raw/boxscore_full_analysis_2536192_LIGAREGULARA.parquet"
+    },
+    {
+        "league": "Segunda FEB",
+        "season": "2026-27",
+        "phase": "Regular Season - A",
+        "round": "Round 12",
+        "t1": "CACERES PATRIMONIO DE LA HUMANIDAD",
+        "t2": "C.B. GETAFE",
+        "pts1": 86,
+        "pts2": 68,
+        "path": "informes_data/Segunda FEB/2026-27/Regular_Season/raw/boxscore_full_analysis_2536193_LIGAREGULARA.parquet"
+    },
+    {
+        "league": "Segunda FEB",
+        "season": "2026-27",
+        "phase": "Regular Season - A",
+        "round": "Round 12",
+        "t1": "CB ALGECIRAS",
+        "t2": "MELILLA CIUDAD DEL DEPORTE",
+        "pts1": 77,
+        "pts2": 68,
+        "path": "informes_data/Segunda FEB/2026-27/Regular_Season/raw/boxscore_full_analysis_2536194_LIGAREGULARA.parquet"
+    },
+    {
+        "league": "Segunda FEB",
+        "season": "2026-27",
+        "phase": "Regular Season - A",
+        "round": "Round 12",
+        "t1": "UEMC BALONCESTO VALLADOLID",
+        "t2": "C.B. STARLABS MOR\u00d3N",
+        "pts1": 80,
+        "pts2": 88,
+        "path": "informes_data/Segunda FEB/2026-27/Regular_Season/raw/boxscore_full_analysis_2536196_LIGAREGULARA.parquet"
+    },
+    {
+        "league": "Segunda FEB",
+        "season": "2026-27",
+        "phase": "Regular Season - A",
+        "round": "Round 12",
+        "t1": "CL\u00cdNICA PONFERRADA SDP",
+        "t2": "MOVISTAR ESTUDIANTES",
+        "pts1": 84,
+        "pts2": 63,
+        "path": "informes_data/Segunda FEB/2026-27/Regular_Season/raw/boxscore_full_analysis_2536197_LIGAREGULARA.parquet"
+    },
+    {
+        "league": "Segunda FEB",
+        "season": "2026-27",
+        "phase": "Regular Season - A",
+        "round": "Round 12",
+        "t1": "CULTURAL Y DEPORTIVA LEONESA",
+        "t2": "C.B. TRES CANTOS",
+        "pts1": 89,
+        "pts2": 78,
+        "path": "informes_data/Segunda FEB/2026-27/Regular_Season/raw/boxscore_full_analysis_2536198_LIGAREGULARA.parquet"
+    },
+    {
+        "league": "Segunda FEB",
+        "season": "2026-27",
         "phase": "Regular Season - B",
         "round": "Round 01",
         "t1": "CLASS BASQUET SANT ANTONI",
@@ -22064,6 +22328,83 @@
         "pts1": 71,
         "pts2": 75,
         "path": "informes_data/Segunda FEB/2026-27/Regular_Season/raw/boxscore_full_analysis_2536373_LIGAREGULARB.parquet"
+    },
+    {
+        "league": "Segunda FEB",
+        "season": "2026-27",
+        "phase": "Regular Season - B",
+        "round": "Round 12",
+        "t1": "CLASS BASQUET SANT ANTONI",
+        "t2": "LOBE TU PROVINCIA HUESCA LA MAGIA",
+        "pts1": 102,
+        "pts2": 78,
+        "path": "informes_data/Segunda FEB/2026-27/Regular_Season/raw/boxscore_full_analysis_2536374_LIGAREGULARB.parquet"
+    },
+    {
+        "league": "Segunda FEB",
+        "season": "2026-27",
+        "phase": "Regular Season - B",
+        "round": "Round 12",
+        "t1": "INTERMAQUINAS BENICARLO",
+        "t2": "TQ-CB PRAT",
+        "pts1": 69,
+        "pts2": 83,
+        "path": "informes_data/Segunda FEB/2026-27/Regular_Season/raw/boxscore_full_analysis_2536375_LIGAREGULARB.parquet"
+    },
+    {
+        "league": "Segunda FEB",
+        "season": "2026-27",
+        "phase": "Regular Season - B",
+        "round": "Round 12",
+        "t1": "CLUB ESPORTIU B\u00c0SQUET LL\u00cdRIA",
+        "t2": "LOGROBASKET LOGI7",
+        "pts1": 87,
+        "pts2": 71,
+        "path": "informes_data/Segunda FEB/2026-27/Regular_Season/raw/boxscore_full_analysis_2536376_LIGAREGULARB.parquet"
+    },
+    {
+        "league": "Segunda FEB",
+        "season": "2026-27",
+        "phase": "Regular Season - B",
+        "round": "Round 12",
+        "t1": "REINA PROTE\u00cdNAS CLAVIJO",
+        "t2": "BIELE ISB",
+        "pts1": 76,
+        "pts2": 54,
+        "path": "informes_data/Segunda FEB/2026-27/Regular_Season/raw/boxscore_full_analysis_2536377_LIGAREGULARB.parquet"
+    },
+    {
+        "league": "Segunda FEB",
+        "season": "2026-27",
+        "phase": "Regular Season - B",
+        "round": "Round 12",
+        "t1": "VIDAL GOLOSINAS CIUDAD MOLINA BASKET",
+        "t2": "AMICS CASTELL\u00d3",
+        "pts1": 100,
+        "pts2": 89,
+        "path": "informes_data/Segunda FEB/2026-27/Regular_Season/raw/boxscore_full_analysis_2536378_LIGAREGULARB.parquet"
+    },
+    {
+        "league": "Segunda FEB",
+        "season": "2026-27",
+        "phase": "Regular Season - B",
+        "round": "Round 12",
+        "t1": "LA SALUD CARTAGENA C.B.",
+        "t2": "SOL GIRON\u00c8S BISBAL B\u00c0SQUET",
+        "pts1": 75,
+        "pts2": 83,
+        "path": "informes_data/Segunda FEB/2026-27/Regular_Season/raw/boxscore_full_analysis_2536379_LIGAREGULARB.parquet"
+    },
+    {
+        "league": "Segunda FEB",
+        "season": "2026-27",
+        "phase": "Regular Season - B",
+        "round": "Round 12",
+        "t1": "PROINBENI UPB GANDIA",
+        "t2": "C.B. ZARAGOZA",
+        "pts1": 76,
+        "pts2": 77,
+        "path": "informes_data/Segunda FEB/2026-27/Regular_Season/raw/boxscore_full_analysis_2536380_LIGAREGULARB.parquet"
     },
     {
         "league": "Tercera FEB",
@@ -43309,6 +43650,83 @@
     {
         "league": "Tercera FEB",
         "season": "2026-27",
+        "phase": "Regular Season - CA",
+        "round": "Round 12",
+        "t1": "FLORANGE U.E.MATAR\u00d3",
+        "t2": "TENEA-C.B. ESPARREGUERA",
+        "pts1": 90,
+        "pts2": 52,
+        "path": "informes_data/Tercera FEB/2026-27/Regular_Season/raw/boxscore_full_analysis_2525828_LIGAREGULARCA.parquet"
+    },
+    {
+        "league": "Tercera FEB",
+        "season": "2026-27",
+        "phase": "Regular Season - CA",
+        "round": "Round 12",
+        "t1": "CB QUART FAI BERTI",
+        "t2": "UE.MONTGAT",
+        "pts1": 64,
+        "pts2": 67,
+        "path": "informes_data/Tercera FEB/2026-27/Regular_Season/raw/boxscore_full_analysis_2525829_LIGAREGULARCA.parquet"
+    },
+    {
+        "league": "Tercera FEB",
+        "season": "2026-27",
+        "phase": "Regular Season - CA",
+        "round": "Round 12",
+        "t1": "B\u00c0SQUET CALVI\u00c0",
+        "t2": "C.B. VIC - UNIVERSITAT DE VIC",
+        "pts1": 90,
+        "pts2": 65,
+        "path": "informes_data/Tercera FEB/2026-27/Regular_Season/raw/boxscore_full_analysis_2525830_LIGAREGULARCA.parquet"
+    },
+    {
+        "league": "Tercera FEB",
+        "season": "2026-27",
+        "phase": "Regular Season - CA",
+        "round": "Round 12",
+        "t1": "SHAD MOLLET",
+        "t2": "SESE A",
+        "pts1": 98,
+        "pts2": 75,
+        "path": "informes_data/Tercera FEB/2026-27/Regular_Season/raw/boxscore_full_analysis_2525831_LIGAREGULARCA.parquet"
+    },
+    {
+        "league": "Tercera FEB",
+        "season": "2026-27",
+        "phase": "Regular Season - CA",
+        "round": "Round 12",
+        "t1": "MUSEU DEL C\u00d2MIC CASTELLDEFELS",
+        "t2": "IBERSOL CB TARRAGONA",
+        "pts1": 76,
+        "pts2": 69,
+        "path": "informes_data/Tercera FEB/2026-27/Regular_Season/raw/boxscore_full_analysis_2525832_LIGAREGULARCA.parquet"
+    },
+    {
+        "league": "Tercera FEB",
+        "season": "2026-27",
+        "phase": "Regular Season - CA",
+        "round": "Round 12",
+        "t1": "C.B. GRANOLLERS",
+        "t2": "IMMO SA MARINA CIUTAT D\u2019INCA BASQUET",
+        "pts1": 79,
+        "pts2": 69,
+        "path": "informes_data/Tercera FEB/2026-27/Regular_Season/raw/boxscore_full_analysis_2525833_LIGAREGULARCA.parquet"
+    },
+    {
+        "league": "Tercera FEB",
+        "season": "2026-27",
+        "phase": "Regular Season - CA",
+        "round": "Round 12",
+        "t1": "EGLOBE TECLA SALA",
+        "t2": "C.B. CUARTE DE HUERVA",
+        "pts1": 67,
+        "pts2": 58,
+        "path": "informes_data/Tercera FEB/2026-27/Regular_Season/raw/boxscore_full_analysis_2525834_LIGAREGULARCA.parquet"
+    },
+    {
+        "league": "Tercera FEB",
+        "season": "2026-27",
         "phase": "Regular Season - CB",
         "round": "Round 01",
         "t1": "CB ART\u00c9S",
@@ -44152,5 +44570,82 @@
         "pts1": 76,
         "pts2": 71,
         "path": "informes_data/Tercera FEB/2026-27/Regular_Season/raw/boxscore_full_analysis_2528323_LIGAREGULARCB.parquet"
+    },
+    {
+        "league": "Tercera FEB",
+        "season": "2026-27",
+        "phase": "Regular Season - CB",
+        "round": "Round 12",
+        "t1": "CB ART\u00c9S",
+        "t2": "PUJOL MOLLERUSSA",
+        "pts1": 79,
+        "pts2": 68,
+        "path": "informes_data/Tercera FEB/2026-27/Regular_Season/raw/boxscore_full_analysis_2528324_LIGAREGULARCB.parquet"
+    },
+    {
+        "league": "Tercera FEB",
+        "season": "2026-27",
+        "phase": "Regular Season - CB",
+        "round": "Round 12",
+        "t1": "CB NAV\u00c0S VISCOLA",
+        "t2": "SAND\u00c1 C.B. L\u00b4HOSPITALET",
+        "pts1": 81,
+        "pts2": 77,
+        "path": "informes_data/Tercera FEB/2026-27/Regular_Season/raw/boxscore_full_analysis_2528325_LIGAREGULARCB.parquet"
+    },
+    {
+        "league": "Tercera FEB",
+        "season": "2026-27",
+        "phase": "Regular Season - CB",
+        "round": "Round 12",
+        "t1": "LETRA CORPOREA BARBASTRO",
+        "t2": "C.B.ROSER",
+        "pts1": 68,
+        "pts2": 74,
+        "path": "informes_data/Tercera FEB/2026-27/Regular_Season/raw/boxscore_full_analysis_2528326_LIGAREGULARCB.parquet"
+    },
+    {
+        "league": "Tercera FEB",
+        "season": "2026-27",
+        "phase": "Regular Season - CB",
+        "round": "Round 12",
+        "t1": "LA PARR\u00d3QUIA - B\u00c1SQUET SAM\u00c1",
+        "t2": "SUPERMERCADOS DISKONT - CB CIUTADELLA PONENT",
+        "pts1": 62,
+        "pts2": 73,
+        "path": "informes_data/Tercera FEB/2026-27/Regular_Season/raw/boxscore_full_analysis_2528327_LIGAREGULARCB.parquet"
+    },
+    {
+        "league": "Tercera FEB",
+        "season": "2026-27",
+        "phase": "Regular Season - CB",
+        "round": "Round 12",
+        "t1": "SA TINTINA CB ES CASTELL MENORCA",
+        "t2": "OCA GLOBAL C.B. SALOU",
+        "pts1": 89,
+        "pts2": 78,
+        "path": "informes_data/Tercera FEB/2026-27/Regular_Season/raw/boxscore_full_analysis_2528328_LIGAREGULARCB.parquet"
+    },
+    {
+        "league": "Tercera FEB",
+        "season": "2026-27",
+        "phase": "Regular Season - CB",
+        "round": "Round 12",
+        "t1": "MONBUS - CB IGUALADA",
+        "t2": "FUNDACION GRUPO JORGE BALONCESTO ZUERA",
+        "pts1": 80,
+        "pts2": 76,
+        "path": "informes_data/Tercera FEB/2026-27/Regular_Season/raw/boxscore_full_analysis_2528329_LIGAREGULARCB.parquet"
+    },
+    {
+        "league": "Tercera FEB",
+        "season": "2026-27",
+        "phase": "Regular Season - CB",
+        "round": "Round 12",
+        "t1": "C.B.VALLS.TALLERS PABLO MART\u00cdNEZ",
+        "t2": "SD ESPANYOL B\u00c0SQUET CORNELL\u00c0",
+        "pts1": 57,
+        "pts2": 77,
+        "path": "informes_data/Tercera FEB/2026-27/Regular_Season/raw/boxscore_full_analysis_2528330_LIGAREGULARCB.parquet"
     }
 ]
